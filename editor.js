@@ -19,7 +19,8 @@
           <button type="button" id="docHighlight" title="Resaltar el texto seleccionado">Resaltar selección</button>
         </div>
         <div class="doc-ai-tools">
-          <input id="docQuestion" type="text" maxlength="1000" placeholder="¿Qué te genera dudas o qué querés ampliar?" aria-label="Duda o tema para ampliar" />
+          <input id="docQuestion" type="text" maxlength="1000" placeholder="Tu duda sobre la selección o qué querés ampliar…" aria-label="Duda o tema para ampliar" />
+          <small class="doc-selection-hint">Seleccioná un fragmento del texto para que la IA se enfoque en ese pasaje.</small>
           <button id="docAskAI" class="doc-ai-button" type="button">Aclarar y proponer ampliaciones</button>
         </div>
       </div>
@@ -34,6 +35,7 @@
   const askButton = shell.querySelector('#docAskAI');
   let activeCard = null;
   let saveTimer = null;
+  let selectionAtAsk = '';
   const allowed = new Set(['p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 'mark', 'ul', 'ol', 'li', 'blockquote', 'section', 'div', 'span']);
   const dropped = new Set(['script', 'style', 'iframe', 'object', 'svg', 'math']);
 
@@ -162,6 +164,13 @@
     }
   }).observe(board, {childList: true});
 
+  function getSelectedMaterial() {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !selection.anchorNode || !selection.focusNode ||
+        !body.contains(selection.anchorNode) || !body.contains(selection.focusNode)) return '';
+    return selection.toString().trim();
+  }
+
   body.addEventListener('input', () => saveDocument());
   title.addEventListener('input', () => saveDocument());
   const closeButton = shell.querySelector('#docClose');
@@ -169,6 +178,7 @@
   shell.querySelector('#docBold').addEventListener('mousedown', event => event.preventDefault());
   shell.querySelector('#docItalic').addEventListener('mousedown', event => event.preventDefault());
   shell.querySelector('#docHighlight').addEventListener('mousedown', event => event.preventDefault());
+  askButton.addEventListener('pointerdown', () => { selectionAtAsk = getSelectedMaterial(); }, {capture: true});
   askButton.addEventListener('mousedown', event => event.preventDefault());
   shell.querySelector('#docBold').addEventListener('click', () => { document.execCommand('bold'); saveDocument(); });
   shell.querySelector('#docItalic').addEventListener('click', () => { document.execCommand('italic'); saveDocument(); });
@@ -195,21 +205,24 @@
     if (!activeCard) return;
     const material = body.innerText.trim();
     if (!material) { status.textContent = 'Escribí o cargá algo de material primero.'; return; }
-    const selection = window.getSelection();
-    const selected = selection && body.contains(selection.anchorNode) ? selection.toString().trim() : '';
+    const selected = getSelectedMaterial() || selectionAtAsk;
+    selectionAtAsk = '';
     const question = shell.querySelector('#docQuestion').value.trim();
     const config = window.StudyCanvas.getConfig();
-    const selectedText = selected ? `\n\nFragmento seleccionado que quiero revisar:\n${selected}` : '';
-    const userFocus = question ? `\n\nMis dudas o lo que quiero ampliar: ${question}` : '\n\nAclarame el material y proponé qué conviene expandir.';
-    const prompt = `Reelabora el material para que sea claro para estudiar, manteniendo sus ideas y señalando cualquier incertidumbre en vez de inventar datos. Devuelve Markdown en español con estas tres secciones exactas:\n## Versión aclarada\nReescritura didáctica y fiel del fragmento/material relevante.\n## Respuestas a mis dudas\nResponde de forma concreta a las dudas indicadas; si no se indicó ninguna, aclara los conceptos que puedan prestarse a confusión.\n## Sugerencias para expandir\nIncluye 2 o 3 temas o preguntas concretas que sería útil estudiar después.\nNo repitas el material entero si solo seleccioné un fragmento.\n${userFocus}${selectedText}`;
+    const selectedText = selected ? `\n\nFragmento seleccionado por vos — este es el punto que no entiendo o donde necesito una aclaración; enfocá la explicación aquí:\n<fragmento_seleccionado>\n${selected}\n</fragmento_seleccionado>` : '';
+    const focusedContext = selected ? `${material}\n\nFRAGMENTO ELEGIDO PARA ACLARAR (priorizá este pasaje):\n${selected}` : material;
+    const userFocus = question ? `\n\nMi duda o lo que quiero ampliar: ${question}` : '\n\nAclarame el material y proponé qué conviene expandir.';
+    const prompt = `Reelabora el material para que sea claro para estudiar, manteniendo sus ideas y señalando cualquier incertidumbre en vez de inventar datos. Si hay un fragmento seleccionado, trátalo como la duda principal del estudiante: explica ese pasaje con especial cuidado y señala dónde encajaría una aclaración, sin perder de vista el contexto general. Devuelve Markdown en español con estas tres secciones exactas:\n## Versión aclarada\nReescritura didáctica y fiel del fragmento/material relevante.\n## Respuestas a mis dudas\nResponde de forma concreta a las dudas indicadas; si no se indicó ninguna, aclara los conceptos que puedan prestarse a confusión.\n## Sugerencias para expandir\nIncluye 2 o 3 temas o preguntas concretas que sería útil estudiar después.\nNo repitas el material entero si solo seleccioné un fragmento.\n${userFocus}${selectedText}`;
     askButton.disabled = true;
     closeButton.disabled = true;
-    status.textContent = 'La compañera está reelaborando el material…';
+    status.textContent = selected
+      ? `Fragmento seleccionado incluido (${selected.length} caracteres). La compañera está enfocando la respuesta ahí…`
+      : 'La compañera está revisando el documento completo…';
     try {
       const response = await fetch('api/chat', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({provider: config.provider, model: config.model, key: config.key, baseUrl: config.baseUrl, prompt, context: material})
+        body: JSON.stringify({provider: config.provider, model: config.model, key: config.key, baseUrl: config.baseUrl, prompt, context: focusedContext})
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);

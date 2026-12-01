@@ -5,7 +5,7 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 ## Funcionalidades
 - Canvas de tarjetas libres, movibles por drag y editables en línea; cambios guardados automáticamente en el servidor.
 - Cada tarjeta abre un editor inmersivo a pantalla completa: título editable, formato, selección resaltable y guardado automático de texto enriquecido.
-- La IA crea una revisión didáctica, responde dudas y propone qué expandir; su sección usa otra tipografía, se conserva aparte del original y sigue siendo editable.
+- La IA crea una revisión didáctica, responde dudas y propone qué expandir; si seleccionás un fragmento, captura la selección antes de que el botón quite el foco y la envía marcada tanto en el prompt como en el contexto para que la aclaración priorice ese pasaje. La respuesta usa otra tipografía, se conserva aparte del original y sigue siendo editable.
 - Chat lateral fijo, minimizable y restaurable desde un botón flotante; conserva la conversación en la sesión de página y la preferencia minimizada en el navegador.
 - Zoom automático moderado según `devicePixelRatio` (la API no expone los PPI físicos con fiabilidad); recalcula al cambiar tamaño/orientación.
 - Importa múltiples archivos TXT, Markdown, CSV, JSON, HTML y PDF con texto seleccionable; DOCX queda indicado para pegar su contenido. PDF escaneado requiere OCR externo.
