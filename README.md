@@ -4,6 +4,8 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 
 ## Funcionalidades
 - Canvas de tarjetas libres, movibles por drag y editables en línea; cambios guardados automáticamente en el servidor.
+- Cada tarjeta abre un editor inmersivo a pantalla completa: título editable, formato, selección resaltable y guardado automático de texto enriquecido.
+- La IA crea una revisión didáctica, responde dudas y propone qué expandir; su sección usa otra tipografía, se conserva aparte del original y sigue siendo editable.
 - Chat lateral fijo, minimizable y restaurable desde un botón flotante; conserva la conversación en la sesión de página y la preferencia minimizada en el navegador.
 - Zoom automático moderado según `devicePixelRatio` (la API no expone los PPI físicos con fiabilidad); recalcula al cambiar tamaño/orientación.
 - Importa múltiples archivos TXT, Markdown, CSV, JSON, HTML y PDF con texto seleccionable; DOCX queda indicado para pegar su contenido. PDF escaneado requiere OCR externo.
@@ -16,10 +18,14 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 ## Implementación
 - `index.html`: shell de la app y panel conversacional persistente.
 - `styles.css`: interfaz responsive oscura; panel de IA fixed y área canvas desplazable.
-- `app.js`: editor visual drag/resize, import/export, carga inicial desde servidor y sincronización automática; localStorage se usa para caché/migración inicial.
-- `server.py`: servidor loopback, API JSON de estado persistente (`data/canvas.json`) y proxy privado a Codex Responses.
-- `data/canvas.json`: fuente de verdad del canvas, guardada atómicamente con permisos 0600 en carpeta privada 0700. `.gitignore` excluye textos del versionado.
-- `icon.svg`: favicon.
+- `app.js`: canvas, tarjetas, drag, import/export, persistencia en servidor y zoom adaptable.
+- `editor.js` / `editor.css`: editor fullscreen, selección resaltable, tipografía para las propuestas de IA y sincronización enriquecida.
+- `server.py`: servidor loopback, persistencia atómica, saneamiento de HTML y proxy privado Codex.
+- `data/canvas.json`: contenido privado persistente (directorio 0700 y archivo 0600), ignorado por Git.
+- `tests/test_rich_html.py`: pruebas contra scripts, atributos inseguros y formatos permitidos.
+
+## Pruebas
+`python3 -m unittest discover -s tests -v`
 
 ## Ejecución local
 `python3 server.py` (127.0.0.1:3098)

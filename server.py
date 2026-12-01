@@ -3,6 +3,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 from datetime import datetime, timezone
 import json, os, sys, tempfile, urllib.error
+from html import escape
+from html.parser import HTMLParser
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / 'data'
@@ -59,6 +61,69 @@ Tiene la misma estructura de producto sobre primos que el producto de Euler de �
 3. **Impedir que los ceros se escapen de Re(s) = 1/2:** Si existiera un cero fuera de la recta crítica Re(s) = 1/2, provocaría una resonancia o crecimiento descontrolado en ciertas sumas sobre números primos. Las simetrías de las formas automórficas y sus levantamientos (lifts, mecanismos que trasladan ondas de un espacio pequeño a uno de dimensión mayor) actúan como un sistema de amortiguación: fuerzan a que esas sumas se cancelen lo suficiente como para que ningún cero no trivial pueda existir fuera de la recta crítica Re(s) = 1/2.
 '''
 SEED_SOURCE = 'https://share.gemini.google/XgVk1oWvVk4u'
+
+
+class RichTextSanitizer(HTMLParser):
+    ALLOWED = {'p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 'mark', 'ul', 'ol', 'li', 'blockquote', 'section', 'div', 'span'}
+    VOID = {'br'}
+    DROP_CONTENT = {'script', 'style', 'iframe', 'object', 'svg', 'math'}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.stack = []
+        self.skip_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        if self.skip_depth:
+            if tag in self.DROP_CONTENT:
+                self.skip_depth += 1
+            return
+        if tag in self.DROP_CONTENT:
+            self.skip_depth = 1
+            return
+        if tag not in self.ALLOWED:
+            return
+        safe_attrs = ''
+        if tag == 'section' and dict(attrs).get('class') == 'ai-enrichment':
+            safe_attrs = ' class="ai-enrichment"'
+        self.parts.append(f'<{tag}{safe_attrs}>')
+        if tag not in self.VOID:
+            self.stack.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in self.VOID:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        if self.skip_depth:
+            if tag in self.DROP_CONTENT:
+                self.skip_depth -= 1
+            return
+        if tag not in self.ALLOWED or tag in self.VOID or tag not in self.stack:
+            return
+        while self.stack:
+            open_tag = self.stack.pop()
+            self.parts.append(f'</{open_tag}>')
+            if open_tag == tag:
+                break
+
+    def handle_data(self, data):
+        if not self.skip_depth:
+            self.parts.append(escape(data, quote=False))
+
+    def finish(self):
+        while self.stack:
+            self.parts.append(f'</{self.stack.pop()}>')
+        return ''.join(self.parts)
+
+
+def sanitize_rich_html(value):
+    parser = RichTextSanitizer()
+    parser.feed(str(value)[:150000])
+    parser.close()
+    return parser.finish()
 
 
 def now_iso():
@@ -178,6 +243,7 @@ class Handler(SimpleHTTPRequestHandler):
                     'title': str(card.get('title', 'Nota'))[:300],
                     'text': str(card.get('text', ''))[:100000],
                     'source': str(card.get('source', ''))[:2000],
+                    'rich_html': sanitize_rich_html(card.get('rich_html', '')),
                     'x': max(0, min(float(card.get('x', 35)), 100000)),
                     'y': max(0, min(float(card.get('y', 30)), 100000)),
                 })
