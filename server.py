@@ -1,0 +1,231 @@
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from pathlib import Path
+from urllib.parse import urlparse
+from datetime import datetime, timezone
+import json, os, sys, tempfile, urllib.error
+
+ROOT = Path(__file__).resolve().parent
+DATA_DIR = ROOT / 'data'
+STATE_FILE = DATA_DIR / 'canvas.json'
+HERMES_ROOT = Path.home() / '.hermes' / 'hermes-agent'
+if str(HERMES_ROOT) not in sys.path:
+    sys.path.insert(0, str(HERMES_ROOT))
+
+FIRST_TEXT = '''# Formas Automórficas, Números Primos y la Hipótesis de Riemann
+
+Una guía intuitiva para entender qué es una forma automórfica, cómo codifica información sobre los números primos y por qué es una herramienta central para atacar la Hipótesis de Riemann.
+
+## 1. La intuición: una onda perfectamente simétrica
+
+Imagina una onda simple en una recta, como el seno:
+
+f(x) = sin(2πx)
+
+Esta función tiene una simetría evidente: si te desplazas 1 unidad hacia la derecha (x → x + 1), la onda vuelve a tomar exactamente el mismo valor. A este tipo de funciones se las llama periódicas.
+
+Ahora sube de dimensión y de complejidad. En lugar de una recta con una única dirección de traslación, imagina una superficie geométrica curva (como el plano hiperbólico, similar a una silla de montar infinita) donde existen muchísimas transformaciones geométricas distintas —rotaciones, inversiones, traslaciones— que forman un grupo de simetrías muy rico.
+
+Una forma automórfica es, en esencia, una función (una “onda” o “armónico”) que vive en ese espacio curvo y que permanece prácticamente invariante bajo todas esas simetrías a la vez.
+
+- En 1D: sin(2πx) respeta una simetría simple (sumar 1).
+- En espacios superiores: una forma automórfica respeta un entramado enorme de simetrías aritméticas simultáneas. Por esa exigencia tan extrema, casi ninguna función logra ser automórfica; las que sobreviven son objetos ultra-rígidos y llenos de estructura oculta.
+
+## 2. ¿De dónde salen los números primos? Los coeficientes de Fourier
+
+Igual que cualquier señal de audio o acorde musical puede descomponerse en frecuencias puras mediante una transformada de Fourier, una forma automórfica f puede escribirse como una serie infinita de ondas básicas:
+
+f(z) = Σₙ₌₁^∞ aₙ e^(2πinz)
+
+A los números a₁, a₂, a₃, a₄, … se los llama coeficientes de Fourier de la forma automórfica: representan el “espectro” o el timbre de esa onda.
+
+Aquí ocurre la conexión con la aritmética: como la función f tuvo que obedecer miles de simetrías geométricas a la vez, sus coeficientes aₙ quedan atados por reglas numéricas muy estrictas. En particular, para las formas más fundamentales (formas propias de operadores de Hecke), los coeficientes son multiplicativos: si m y n no comparten factores primos, entonces:
+
+aₘₙ = aₘ · aₙ
+
+Esto significa que toda la información de la forma automórfica está codificada en los coeficientes correspondientes a números primos: a₂, a₃, a₅, a₇, a₁₁, ….
+
+## 3. El puente hacia la Hipótesis de Riemann
+
+Con esos coeficientes primos aₚ, se construye una función generalizada análoga a la función zeta de Riemann, llamada función L:
+
+L(s,f) = Σₙ₌₁^∞ aₙ / nˢ = ∏ₚ primo (1 − aₚ p⁻ˢ + …)⁻¹
+
+Tiene la misma estructura de producto sobre primos que el producto de Euler de ζ(s), solo que en lugar de tener un 1 en el numerador asociado a cada primo, lleva el coeficiente aₚ que mide cómo “vibra” la forma automórfica en ese primo. De hecho, la función zeta de Riemann clásica ζ(s) es simplemente el caso más elemental posible de este universo (corresponde a la forma automórfica trivial, donde aₙ = 1 para todo n).
+
+### ¿Por qué ayudan a probar la Hipótesis de Riemann?
+
+1. **Mirar un árbol vs. mirar el bosque:** Estudiar ζ(s) de forma aislada es como intentar deducir las leyes de un cristal mirando un solo átomo. Al sumergir ζ(s) dentro de una familia entera de formas automórficas, aparece una estructura geométrica mucho más grande y manejable.
+2. **Controlar el tamaño de las ondas (acotar los aₚ):** En geometría, una onda simétrica en un espacio cerrado no puede tener picos arbitrariamente gigantes; su energía total está acotada. Al traducir esa restricción geométrica (mediante covolúmenes o productos internos entre formas automórficas) al lenguaje de los coeficientes de Fourier, se obtienen cotas muy finas sobre cuánto pueden crecer u oscilar los números aₚ.
+3. **Impedir que los ceros se escapen de Re(s) = 1/2:** Si existiera un cero fuera de la recta crítica Re(s) = 1/2, provocaría una resonancia o crecimiento descontrolado en ciertas sumas sobre números primos. Las simetrías de las formas automórficas y sus levantamientos (lifts, mecanismos que trasladan ondas de un espacio pequeño a uno de dimensión mayor) actúan como un sistema de amortiguación: fuerzan a que esas sumas se cancelen lo suficiente como para que ningún cero no trivial pueda existir fuera de la recta crítica Re(s) = 1/2.
+'''
+SEED_SOURCE = 'https://share.gemini.google/XgVk1oWvVk4u'
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
+def ensure_state():
+    DATA_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(DATA_DIR, 0o700)
+    if not STATE_FILE.exists():
+        content = {'version': 1, 'updated_at': now_iso(), 'cards': [
+            {'title': 'Formas Automórficas, Números Primos y la Hipótesis de Riemann',
+             'text': FIRST_TEXT, 'source': SEED_SOURCE, 'x': 35, 'y': 30}
+        ]}
+        atomic_save(content)
+
+
+def atomic_save(content):
+    DATA_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    payload = json.dumps(content, ensure_ascii=False, indent=2).encode('utf-8')
+    fd, name = tempfile.mkstemp(prefix='.canvas-', suffix='.tmp', dir=DATA_DIR)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'wb') as file:
+            file.write(payload)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(name, STATE_FILE)
+        os.chmod(STATE_FILE, 0o600)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def load_state():
+    ensure_state()
+    try:
+        value = json.loads(STATE_FILE.read_text(encoding='utf-8'))
+        if isinstance(value, dict) and isinstance(value.get('cards'), list):
+            return value
+    except (OSError, ValueError):
+        pass
+    return {'version': 1, 'updated_at': now_iso(), 'cards': []}
+
+
+def codex_completion(prompt, context, model):
+    # Hermes resolves and refreshes credentials from its protected OAuth store.
+    from hermes_cli.auth import resolve_codex_runtime_credentials
+    from agent.codex_headers import codex_cloudflare_headers
+    from openai import OpenAI
+
+    credentials = resolve_codex_runtime_credentials()
+    token = credentials.get('api_key')
+    base_url = credentials.get('base_url', 'https://chatgpt.com/backend-api/codex').rstrip('/')
+    if not token or not base_url.startswith('https://chatgpt.com/backend-api/codex'):
+        raise RuntimeError('No se pudo resolver la autenticación OpenAI Codex de Hermes.')
+    client = OpenAI(
+        api_key=token, base_url=base_url,
+        default_headers=codex_cloudflare_headers(token, base_url=base_url),
+        timeout=90, max_retries=0,
+    )
+    try:
+        stream = client.responses.create(
+            model=model,
+            instructions=(
+                'Sos una tutora clara y rigurosa. Ayudá a estudiar: resumí, explicá paso a paso, '
+                'identificá relaciones y ampliá información. Diferenciá los datos del material de '
+                'tus explicaciones añadidas. Respondé en español salvo que te pidan otro idioma.\n\n'
+                'Material de estudio del usuario:\n' + context
+            ),
+            input=[{'role': 'user', 'content': [{'type': 'input_text', 'text': prompt}]}],
+            store=False, stream=True,
+        )
+        parts = []
+        for event in stream:
+            if event.type == 'response.output_text.delta':
+                parts.append(event.delta)
+            elif event.type == 'response.failed':
+                raise RuntimeError('OpenAI Codex no pudo completar la respuesta.')
+        answer = ''.join(parts).strip()
+        if not answer:
+            raise RuntimeError('OpenAI Codex devolvió una respuesta vacía.')
+        return answer
+    finally:
+        client.close()
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def log_message(self, fmt, *args):
+        print(f"study-canvas {self.client_address[0]} {self.command} {urlparse(self.path).path}")
+
+    def do_GET(self):
+        if urlparse(self.path).path == '/api/state':
+            self.respond(200, load_state())
+            return
+        super().do_GET()
+
+    def do_PUT(self):
+        if urlparse(self.path).path != '/api/state':
+            return self.send_error(404)
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if length > 1_500_000:
+                return self.respond(413, {'error': 'El canvas excede el límite de 1.5 MB.'})
+            incoming = json.loads(self.rfile.read(length))
+            cards = incoming.get('cards') if isinstance(incoming, dict) else None
+            if not isinstance(cards, list) or len(cards) > 300:
+                return self.respond(400, {'error': 'El canvas debe contener hasta 300 tarjetas.'})
+            clean = []
+            for card in cards:
+                if not isinstance(card, dict):
+                    continue
+                clean.append({
+                    'title': str(card.get('title', 'Nota'))[:300],
+                    'text': str(card.get('text', ''))[:100000],
+                    'source': str(card.get('source', ''))[:2000],
+                    'x': max(0, min(float(card.get('x', 35)), 100000)),
+                    'y': max(0, min(float(card.get('y', 30)), 100000)),
+                })
+            state = {'version': 1, 'updated_at': now_iso(), 'cards': clean}
+            atomic_save(state)
+            self.respond(200, {'ok': True, 'cards': len(clean), 'updated_at': state['updated_at']})
+        except (ValueError, TypeError, OverflowError):
+            self.respond(400, {'error': 'El cuerpo debe ser JSON válido con posiciones numéricas.'})
+        except OSError:
+            self.respond(500, {'error': 'No se pudo guardar el canvas en el servidor.'})
+
+    def do_POST(self):
+        if urlparse(self.path).path != '/api/chat':
+            return self.send_error(404)
+        try:
+            n = int(self.headers.get('Content-Length', '0'))
+            if n > 1_500_000:
+                return self.respond(413, {'error': 'El material excede el límite de 1.5 MB.'})
+            data = json.loads(self.rfile.read(n))
+            prompt = str(data.get('prompt', '')).strip()[:12000]
+            context = str(data.get('context', ''))[:100000]
+            model = str(data.get('model') or 'gpt-6-luna')[:120]
+            if not prompt:
+                return self.respond(400, {'error': 'Escribí una consulta para empezar.'})
+            self.respond(200, {'answer': codex_completion(prompt, context, model), 'provider': 'openai-codex'})
+        except urllib.error.HTTPError as e:
+            self.respond(502, {'error': f'OpenAI Codex respondió HTTP {e.code}.'})
+        except Exception as e:
+            msg = str(e).splitlines()[0][:220]
+            if any(s in msg.lower() for s in ('token', 'authorization', 'bearer', 'secret', 'credential')):
+                msg = 'Falló la autenticación de OpenAI Codex. Revisá `hermes auth`.'
+            self.respond(502, {'error': msg or 'Falló la consulta a OpenAI Codex.'})
+
+    def respond(self, status, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def end_headers(self):
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        super().end_headers()
+
+
+if __name__ == '__main__':
+    ensure_state()
+    ThreadingHTTPServer(('127.0.0.1', 3098), Handler).serve_forever()
