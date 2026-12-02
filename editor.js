@@ -16,6 +16,7 @@
         <div class="doc-format-tools" aria-label="Formato de texto">
           <button type="button" id="docBold" title="Negrita" aria-label="Negrita"><strong>B</strong></button>
           <button type="button" id="docItalic" title="Cursiva" aria-label="Cursiva"><em>I</em></button>
+          <button type="button" id="docUndo" title="Deshacer el último cambio" aria-label="Deshacer último cambio" disabled>↶ Deshacer</button>
           <button type="button" id="docHighlight" title="Resaltar el texto seleccionado">Resaltar selección</button>
           <button type="button" id="docUseContext" title="Guardar el texto seleccionado como contexto para la IA">Usar como contexto</button>
         </div>
@@ -35,7 +36,11 @@
   const title = shell.querySelector('#docTitle');
   const status = shell.querySelector('#docSaveStatus');
   const askButton = shell.querySelector('#docAskAI');
+  const undoButton = shell.querySelector('#docUndo');
   let activeCard = null;
+  let activeHistory = [];
+  let lastSavedSnapshot = null;
+  let applyingHistory = false;
   let saveTimer = null;
   let selectionAtAsk = null;
   let selectionAtContext = null;
@@ -164,6 +169,57 @@
     });
   }
 
+  function snapshotDocument() {
+    const persisted = body.cloneNode(true);
+    persisted.querySelectorAll('.ai-delete').forEach(button => button.remove());
+    restoreMathSource(persisted);
+    return {title: title.value.trim() || 'Nota libre', rich_html: sanitizeHTML(persisted.innerHTML)};
+  }
+
+  function readHistory(card) {
+    try {
+      const value = JSON.parse(card.dataset.history || '[]');
+      return Array.isArray(value) ? value.filter(item => item && typeof item === 'object').slice(-12) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function updateUndoButton() {
+    undoButton.disabled = !activeCard || activeHistory.length === 0;
+    undoButton.title = activeHistory.length ? `Deshacer; quedan ${activeHistory.length} versiones anteriores` : 'Todavía no hay cambios para deshacer';
+  }
+
+  function recordHistory(current) {
+    if (applyingHistory) { lastSavedSnapshot = current; return; }
+    if (!lastSavedSnapshot || (lastSavedSnapshot.title === current.title && lastSavedSnapshot.rich_html === current.rich_html)) return;
+    activeHistory.push({...lastSavedSnapshot, at: Date.now()});
+    if (activeHistory.length > 12) activeHistory.shift();
+    activeCard.dataset.history = JSON.stringify(activeHistory);
+    lastSavedSnapshot = current;
+    updateUndoButton();
+  }
+
+  function undoDocument() {
+    if (!activeCard) return;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; saveDocument(true); }
+    if (!activeHistory.length) { updateUndoButton(); return; }
+    const previous = activeHistory.pop();
+    applyingHistory = true;
+    try {
+      title.value = previous.title || 'Nota libre';
+      body.innerHTML = sanitizeHTML(previous.rich_html) || '<p><br></p>';
+      renderMath(body);
+      enhanceClarifications();
+      activeCard.dataset.history = JSON.stringify(activeHistory);
+      saveDocument(true);
+      status.textContent = `Deshecho; quedan ${activeHistory.length} cambios en el historial.`;
+    } finally {
+      applyingHistory = false;
+      updateUndoButton();
+    }
+  }
+
   function inlineMarkdown(value) {
     return escapeHTML(value)
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
@@ -233,10 +289,15 @@
       const persisted = body.cloneNode(true);
       persisted.querySelectorAll('.ai-delete').forEach(button => button.remove());
       restoreMathSource(persisted);
-      activeCard.querySelector('.card-title').textContent = title.value.trim() || 'Nota libre';
+      const snapshot = {title: title.value.trim() || 'Nota libre', rich_html: sanitizeHTML(persisted.innerHTML)};
+      recordHistory(snapshot);
+      activeCard.querySelector('.card-title').textContent = snapshot.title;
       activeCard.querySelector('textarea').value = persisted.innerText.replace(/\u00a0/g, ' ').trimEnd();
-      activeCard.dataset.richHtml = sanitizeHTML(persisted.innerHTML);
+      activeCard.dataset.richHtml = snapshot.rich_html;
+      activeCard.dataset.history = JSON.stringify(activeHistory);
       window.StudyCanvas.save();
+      activeHistory = readHistory(activeCard);
+      updateUndoButton();
       status.textContent = 'Guardando…';
       setTimeout(() => {
         if (activeCard) status.textContent = document.getElementById('status')?.textContent || 'Guardado';
@@ -258,6 +319,9 @@
     body.innerHTML = sanitizeHTML(stored) || textAsHTML(card.querySelector('textarea').value);
     renderMath(body);
     enhanceClarifications();
+    activeHistory = readHistory(card);
+    lastSavedSnapshot = snapshotDocument();
+    updateUndoButton();
     shell.hidden = false;
     document.body.classList.add('document-open');
     status.textContent = 'Editá el texto; los cambios se guardan automáticamente.';
@@ -267,6 +331,9 @@
   function closeDocument() {
     saveDocument(true);
     activeCard = null;
+    activeHistory = [];
+    lastSavedSnapshot = null;
+    updateUndoButton();
     shell.hidden = true;
     document.body.classList.remove('document-open');
   }
@@ -318,6 +385,8 @@
   const contextButton = shell.querySelector('#docUseContext');
   const clearContextButton = shell.querySelector('#docClearContext');
   closeButton.addEventListener('click', closeDocument);
+  undoButton.addEventListener('mousedown', event => event.preventDefault());
+  undoButton.addEventListener('click', undoDocument);
   shell.querySelector('#docBold').addEventListener('mousedown', event => event.preventDefault());
   shell.querySelector('#docItalic').addEventListener('mousedown', event => event.preventDefault());
   shell.querySelector('#docHighlight').addEventListener('mousedown', event => event.preventDefault());

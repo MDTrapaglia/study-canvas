@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from server import sanitize_rich_html
+from server import sanitize_history, sanitize_rich_html, trim_canvas_history
 
 
 class RichHtmlSanitizerTests(unittest.TestCase):
@@ -26,6 +26,25 @@ class RichHtmlSanitizerTests(unittest.TestCase):
     def test_drops_embedded_svg_content(self):
         value = sanitize_rich_html('<p>before<svg><script>alert(1)</script><text>bad</text></svg>after</p>')
         self.assertEqual(value, '<p>beforeafter</p>')
+    def test_history_is_sanitized_and_keeps_only_recent_versions(self):
+        history = [
+            {'title': f'version {i}', 'rich_html': '<p onclick="alert(1)">safe</p>', 'at': i}
+            for i in range(15)
+        ]
+        result = sanitize_history(history)
+        self.assertEqual(len(result), 12)
+        self.assertEqual(result[0]['title'], 'version 3')
+        self.assertEqual(result[-1]['rich_html'], '<p>safe</p>')
+        self.assertEqual(result[-1]['at'], 14)
+
+    def test_canvas_history_budget_discards_oldest_snapshots_first(self):
+        cards = [
+            {'history': [{'title': 'old', 'rich_html': 'x' * 90, 'at': 1}]},
+            {'history': [{'title': 'new', 'rich_html': 'y' * 90, 'at': 2}]},
+        ]
+        trim_canvas_history(cards, max_bytes=160)
+        self.assertEqual(cards[0]['history'], [])
+        self.assertEqual(cards[1]['history'][0]['title'], 'new')
 
 
 if __name__ == '__main__':

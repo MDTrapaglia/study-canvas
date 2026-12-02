@@ -9,6 +9,8 @@ from html.parser import HTMLParser
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / 'data'
 STATE_FILE = DATA_DIR / 'canvas.json'
+MAX_HISTORY_ITEMS = 12
+MAX_HISTORY_BYTES = 300_000
 HERMES_ROOT = Path.home() / '.hermes' / 'hermes-agent'
 if str(HERMES_ROOT) not in sys.path:
     sys.path.insert(0, str(HERMES_ROOT))
@@ -124,6 +126,38 @@ def sanitize_rich_html(value):
     parser.feed(str(value)[:150000])
     parser.close()
     return parser.finish()
+
+
+def sanitize_history(value):
+    if not isinstance(value, list):
+        return []
+    clean = []
+    for snapshot in value[-MAX_HISTORY_ITEMS:]:
+        if not isinstance(snapshot, dict):
+            continue
+        try:
+            timestamp = max(0, int(snapshot.get('at', 0)))
+        except (TypeError, ValueError, OverflowError):
+            timestamp = 0
+        clean.append({
+            'title': str(snapshot.get('title', 'Nota libre'))[:300],
+            'rich_html': sanitize_rich_html(snapshot.get('rich_html', '')),
+            'at': timestamp,
+        })
+    return clean
+
+
+def trim_canvas_history(cards, max_bytes=MAX_HISTORY_BYTES):
+    def size(snapshot):
+        return len(json.dumps(snapshot, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+
+    total = sum(size(snapshot) for card in cards for snapshot in card.get('history', []))
+    while total > max_bytes:
+        candidates = [(card['history'][0].get('at', 0), index) for index, card in enumerate(cards) if card.get('history')]
+        if not candidates:
+            break
+        _, index = min(candidates)
+        total -= size(cards[index]['history'].pop(0))
 
 
 def now_iso():
@@ -244,9 +278,11 @@ class Handler(SimpleHTTPRequestHandler):
                     'text': str(card.get('text', ''))[:100000],
                     'source': str(card.get('source', ''))[:2000],
                     'rich_html': sanitize_rich_html(card.get('rich_html', '')),
+                    'history': sanitize_history(card.get('history', [])),
                     'x': max(0, min(float(card.get('x', 35)), 100000)),
                     'y': max(0, min(float(card.get('y', 30)), 100000)),
                 })
+            trim_canvas_history(clean)
             state = {'version': 1, 'updated_at': now_iso(), 'cards': clean}
             atomic_save(state)
             self.respond(200, {'ok': True, 'cards': len(clean), 'updated_at': state['updated_at']})
