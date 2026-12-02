@@ -62,6 +62,8 @@
       if (node.nodeType !== Node.ELEMENT_NODE) return document.createDocumentFragment();
       const tag = node.tagName.toLowerCase();
       if (dropped.has(tag)) return document.createDocumentFragment();
+      const aiHeading = node.parentElement?.closest('section.ai-enrichment') && /^h[1-4]$/.test(tag);
+      if (aiHeading && /^(versión aclarada(?: y ampliaciones de ia)?|respuestas a mis dudas|sugerencias para expandir)$/i.test(node.textContent.trim())) return document.createDocumentFragment();
       const fragment = document.createDocumentFragment();
       if (!allowed.has(tag)) {
         for (const child of node.childNodes) fragment.append(cloneSafe(child));
@@ -78,6 +80,90 @@
     return clean.innerHTML;
   }
 
+  const mathOptions = {
+    throwOnError: false,
+    strict: 'ignore',
+    trust: false,
+    delimiters: [
+      {left: '$$', right: '$$', display: true},
+      {left: '\\[', right: '\\]', display: true},
+      {left: '\\(', right: '\\)', display: false},
+      {left: '$', right: '$', display: false}
+    ]
+  };
+
+  function mergeDelimitedMathParagraphs(root) {
+    const containers = [root, ...root.querySelectorAll('*')];
+    const delimiters = [['\[', '\]'], ['$$', '$$']];
+    for (const container of containers) {
+      const children = [...container.children];
+      for (let i = 0; i < children.length; i += 1) {
+        const first = children[i];
+        if (first.tagName !== 'P') continue;
+        const openingText = first.textContent || '';
+        const delimiter = delimiters.find(([left, right]) => {
+          const start = openingText.indexOf(left);
+          return start >= 0 && openingText.indexOf(right, start + left.length) < 0;
+        });
+        if (!delimiter) continue;
+        const [, right] = delimiter;
+        const parts = [first];
+        let foundClose = false;
+        for (let j = i + 1; j < children.length; j += 1) {
+          const next = children[j];
+          if (next.tagName !== 'P') break;
+          parts.push(next);
+          if ((next.textContent || '').includes(right)) {
+            foundClose = true;
+            i = j;
+            break;
+          }
+        }
+        if (!foundClose) continue;
+        const merged = document.createElement('p');
+        merged.textContent = parts.map(part => part.textContent.trim()).join(' ');
+        first.replaceWith(merged);
+        parts.slice(1).forEach(part => part.remove());
+      }
+    }
+  }
+
+  function wrapBareEquations(root) {
+    window.StudyCanvasMath.normalize(root);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    const equationStart = /^(?:f\([xz]\)|a[₀-₉ₐ-ₜ]+|L\(s,\s*f\)|Re\(s\))\s*=/;
+    for (const node of nodes) {
+      if (node.parentElement?.closest('.katex,.ai-delete')) continue;
+      const text = node.nodeValue || '';
+      const equation = text.trim();
+      if (equation.length < 240 && equationStart.test(equation)) {
+        const start = text.indexOf(equation);
+        node.nodeValue = `${text.slice(0, start)}\\[${equation}\\]${text.slice(start + equation.length)}`;
+      }
+    }
+  }
+
+  function renderMath(root) {
+    if (!window.renderMathInElement || !root) return;
+    mergeDelimitedMathParagraphs(root);
+    wrapBareEquations(root);
+    window.renderMathInElement(root, mathOptions);
+  }
+
+  function restoreMathSource(root) {
+    window.StudyCanvasMath.restore(root);
+    const toSource = (element, open, close) => {
+      const annotation = element.querySelector('annotation[encoding="application/x-tex"]');
+      if (annotation) element.replaceWith(document.createTextNode(`${open}${annotation.textContent}${close}`));
+    };
+    root.querySelectorAll('.katex-display').forEach(element => toSource(element, '\\[', '\\]'));
+    root.querySelectorAll('.katex').forEach(element => {
+      if (!element.closest('.katex-display')) toSource(element, '\\(', '\\)');
+    });
+  }
+
   function inlineMarkdown(value) {
     return escapeHTML(value)
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
@@ -86,7 +172,7 @@
 
   function answerAsHTML(answer) {
     const lines = String(answer || '').replace(/\r\n?/g, '\n').split('\n');
-    const out = ['<section class="ai-enrichment"><h2>Versión aclarada y ampliaciones de IA</h2>'];
+    const out = ['<section class="ai-enrichment">'];
     let list = '';
     const closeList = () => { if (list) { out.push(`</${list}>`); list = ''; } };
     for (const line of lines) {
@@ -113,12 +199,15 @@
 
   function enhanceClarifications(root = body) {
     root.querySelectorAll('.ai-enrichment').forEach(section => {
+      const content = section.cloneNode(true);
+      content.querySelectorAll('.ai-delete').forEach(button => button.remove());
+      if (!content.textContent.trim()) { section.remove(); return; }
       if (section.querySelector('.ai-delete')) return;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'ai-delete';
       button.contentEditable = 'false';
-      button.textContent = 'Eliminar aclaración';
+      button.textContent = '×';
       button.setAttribute('aria-label', 'Eliminar esta aclaración de IA');
       button.addEventListener('mousedown', event => event.preventDefault());
       button.addEventListener('click', () => {
@@ -143,6 +232,7 @@
       if (!activeCard) return;
       const persisted = body.cloneNode(true);
       persisted.querySelectorAll('.ai-delete').forEach(button => button.remove());
+      restoreMathSource(persisted);
       activeCard.querySelector('.card-title').textContent = title.value.trim() || 'Nota libre';
       activeCard.querySelector('textarea').value = persisted.innerText.replace(/\u00a0/g, ' ').trimEnd();
       activeCard.dataset.richHtml = sanitizeHTML(persisted.innerHTML);
@@ -166,6 +256,7 @@
     title.value = card.querySelector('.card-title').textContent;
     const stored = card.dataset.richHtml || '';
     body.innerHTML = sanitizeHTML(stored) || textAsHTML(card.querySelector('textarea').value);
+    renderMath(body);
     enhanceClarifications();
     shell.hidden = false;
     document.body.classList.add('document-open');
@@ -283,7 +374,7 @@
     const selectedText = selected ? `\n\nFRAGMENTO QUE EL ESTUDIANTE SEÑALÓ COMO SU DUDA PRINCIPAL:\n<fragmento_seleccionado>\n${selected}\n</fragmento_seleccionado>` : '';
     const focusedContext = selected ? `${material}\n\nFRAGMENTO ELEGIDO PARA ACLARAR:\n${selected}` : material;
     const userFocus = question ? `\n\nDuda concreta del estudiante: ${question}` : '';
-    const prompt = `Sos una compañera de estudio. En español, aclará el material con precisión y sin inventar. El fragmento señalado es el punto exacto que el estudiante no entiende: explicá ese pasaje de forma clara, apoyándote en el contexto alrededor, y amplialo con la información necesaria. No repitas ni reescribas todo el documento. Si hay una selección, devolvé una aclaración breve y directamente aplicable a ese punto; podés agregar una sugerencia para expandir solo si aporta. Si no hay selección, aclará el documento completo y proponé qué expandir. La aclaración se insertará junto al pasaje seleccionado, no al final del documento.\n${userFocus}${selectedText}`;
+    const prompt = `Sos una compañera de estudio. En español, aclará el material con precisión y sin inventar. El fragmento señalado es el punto exacto que el estudiante no entiende: explicá ese pasaje de forma clara, apoyándote en el contexto alrededor, y amplialo solo con lo necesario. No repitas ni reescribas todo el documento. Si hay selección, devolvé una explicación breve, directamente después de ese pasaje, en uno o dos párrafos y sin título, etiqueta, marco ni encabezado. Si no hay selección, respondé sobre el documento completo con concisión. Escribí toda expresión matemática en LaTeX delimitado: \( ... \) para fórmulas en línea y \[ ... \] para ecuaciones centradas; nunca dejes ecuaciones como texto plano ni reemplaces símbolos por aproximaciones Unicode. Usá ecuación centrada solo cuando mejore la lectura.\n${userFocus}${selectedText}`;
     askButton.disabled = true;
     closeButton.disabled = true;
     status.textContent = selected
@@ -299,6 +390,7 @@
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
       const generated = document.createElement('div');
       generated.innerHTML = answerAsHTML(data.answer);
+      renderMath(generated);
       const clarification = generated.firstElementChild;
       enhanceClarifications(generated);
       const anchor = insertionBlock(insertionRange);

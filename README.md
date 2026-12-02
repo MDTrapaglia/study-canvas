@@ -5,7 +5,8 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 ## Funcionalidades
 - Canvas de tarjetas libres, movibles por drag y editables en línea; cambios guardados automáticamente en el servidor.
 - Cada tarjeta abre un editor inmersivo a pantalla completa: título editable, formato, selección resaltable y guardado automático de texto enriquecido.
-- La IA crea una aclaración junto al párrafo de la duda, en otra tipografía, sin moverla al final del documento. Cada aclaración tiene un botón para eliminarla; el borrado también se guarda.
+- La IA crea una aclaración breve junto al párrafo de la duda. Se integra al texto: sin título ni recuadro, solo otra tipografía y color. Cada aclaración se puede eliminar.
+- Las ecuaciones y símbolos se renderizan con KaTeX local; también normaliza fórmulas Unicode del material guardado. El LaTeX fuente se conserva al guardar.
 - El botón **Usar como contexto** captura el fragmento antes de que el foco cierre la selección y lo mantiene visible junto al campo de pregunta; se puede quitar antes de consultar.
 - Chat lateral fijo, minimizable y restaurable desde un botón flotante; conserva la conversación en la sesión de página y la preferencia minimizada en el navegador.
 - Zoom automático moderado según `devicePixelRatio` (la API no expone los PPI físicos con fiabilidad); recalcula al cambiar tamaño/orientación.
@@ -20,7 +21,9 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 - `index.html`: shell de la app y panel conversacional persistente.
 - `styles.css`: interfaz responsive oscura; panel de IA fixed y área canvas desplazable.
 - `app.js`: canvas, tarjetas, drag, import/export, persistencia en servidor y zoom adaptable.
-- `editor.js` / `editor.css`: editor fullscreen, selección resaltable, tipografía para las propuestas de IA y sincronización enriquecida.
+- `editor.js` / `editor.css`: editor a pantalla completa, contexto de selección, inserción/borrado de aclaraciones, formato responsive y agrupación de bloques TeX repartidos en varios párrafos.
+- `math-support.js`: normaliza fórmulas simples y restaura TeX antes de persistir.
+- `vendor/katex/`: KaTeX 0.19.1, auto-render, fuentes locales y licencia.
 - `server.py`: servidor loopback, persistencia atómica, saneamiento de HTML y proxy privado Codex.
 - `data/canvas.json`: contenido privado persistente (directorio 0700 y archivo 0600), ignorado por Git.
 - `tests/test_rich_html.py`: pruebas contra scripts, atributos inseguros y formatos permitidos.
