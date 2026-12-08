@@ -7,6 +7,14 @@ from server import sanitize_history, sanitize_rich_html, trim_canvas_history
 
 
 class RichHtmlSanitizerTests(unittest.TestCase):
+    def test_keeps_nested_clarifications_fold_state_and_safe_citations(self):
+        rich = ('<section class="ai-enrichment"><p>Texto <a href="https://example.org/a?q=1&amp;x=2" '
+                'onclick="bad()">[1]</a></p><section class="ai-enrichment" data-folded="true">'
+                '<p>Más <a href="//example.org">texto</a></p></section></section>')
+        expected = rich.replace(' onclick="bad()"', '').replace('<a href="//example.org">texto</a>', 'texto')
+        self.assertEqual(sanitize_rich_html(rich), expected)
+        self.assertEqual(sanitize_history([{'rich_html': rich}])[0]['rich_html'], expected)
+
     def test_keeps_safe_formatting_and_ai_section_marker(self):
         value = sanitize_rich_html('<section class="ai-enrichment"><h3>Idea</h3><p><mark>Clave</mark> y <strong>detalle</strong>.</p></section>')
         self.assertIn('<section class="ai-enrichment">', value)

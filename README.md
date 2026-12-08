@@ -7,6 +7,8 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 - Cada tarjeta abre un editor inmersivo a pantalla completa: título editable, formato, selección resaltable y guardado automático de texto enriquecido.
 - El botón **Deshacer** restaura versiones anteriores del documento incluso después de recargar; conserva hasta 12 pasos por tarjeta con un límite global de almacenamiento.
 - La IA crea una aclaración breve junto al párrafo de la duda. Se integra al texto: sin título ni recuadro, solo otra tipografía y color. Cada aclaración se puede eliminar.
+- Las subaclaraciones se insertan dentro de la aclaración del pasaje seleccionado. Cada nivel se identifica por su color y cada rama tiene un control de plegado independiente; el estado se guarda sin sumar pasos al historial.
+- **Buscar en internet y citar** usa el buscador configurado en Hermes para la pregunta escrita (no envía el documento al buscador). Solo se enlazan referencias devueltas por la búsqueda; si no respaldan la respuesta, se indica.
 - Las ecuaciones y símbolos se renderizan con KaTeX local; también normaliza fórmulas Unicode del material guardado. El LaTeX fuente se conserva al guardar.
 - El botón **Usar como contexto** captura el fragmento antes de que el foco cierre la selección y lo mantiene visible junto al campo de pregunta; se puede quitar antes de consultar.
 - Chat lateral fijo, minimizable y restaurable desde un botón flotante; conserva la conversación en la sesión de página y la preferencia minimizada en el navegador.

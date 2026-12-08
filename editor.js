@@ -25,6 +25,7 @@
           <small class="doc-selection-hint">Seleccioná un fragmento y guardalo como contexto antes de escribir tu duda.</small>
           <div id="docContextQuote" class="doc-context-quote" hidden><span id="docContextText"></span><button id="docClearContext" type="button" aria-label="Quitar contexto seleccionado">Quitar</button></div>
           <button id="docAskAI" class="doc-ai-button" type="button">Aclarar en este punto</button>
+          <label class="doc-web-option" title="Solo se envía la pregunta al buscador"><input id="docSearchWeb" type="checkbox"> Buscar en internet y citar</label>
         </div>
       </div>
     </header>
@@ -36,6 +37,8 @@
   const title = shell.querySelector('#docTitle');
   const status = shell.querySelector('#docSaveStatus');
   const askButton = shell.querySelector('#docAskAI');
+  const questionInput = shell.querySelector('#docQuestion');
+  const searchWeb = shell.querySelector('#docSearchWeb');
   const undoButton = shell.querySelector('#docUndo');
   let activeCard = null;
   let activeHistory = [];
@@ -47,7 +50,7 @@
   let savedContext = null;
   const contextQuote = shell.querySelector('#docContextQuote');
   const contextText = shell.querySelector('#docContextText');
-  const allowed = new Set(['p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 'mark', 'ul', 'ol', 'li', 'blockquote', 'section', 'div', 'span']);
+  const allowed = new Set(['p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 'mark', 'ul', 'ol', 'li', 'blockquote', 'section', 'div', 'span', 'a']);
   const dropped = new Set(['script', 'style', 'iframe', 'object', 'svg', 'math']);
 
   function escapeHTML(value) {
@@ -60,6 +63,14 @@
     return text.split(/\n{2,}/).map(block => `<p>${escapeHTML(block).replace(/\n/g, '<br>')}</p>`).join('');
   }
 
+  function sourceURL(value) {
+    if (typeof value !== 'string' || !/^https?:\/\/[^\s\\\x00-\x1f\x7f]{1,2000}$/i.test(value)) return '';
+    try {
+      const url = new URL(value);
+      return url.hostname && !url.username && !url.password ? value : '';
+    } catch { return ''; }
+  }
+
   function sanitizeHTML(value) {
     const parsed = new DOMParser().parseFromString(String(value || ''), 'text/html');
     function cloneSafe(node) {
@@ -70,12 +81,17 @@
       const aiHeading = node.parentElement?.closest('section.ai-enrichment') && /^h[1-4]$/.test(tag);
       if (aiHeading && /^(versión aclarada(?: y ampliaciones de ia)?|respuestas a mis dudas|sugerencias para expandir)$/i.test(node.textContent.trim())) return document.createDocumentFragment();
       const fragment = document.createDocumentFragment();
-      if (!allowed.has(tag)) {
+      const href = tag === 'a' ? sourceURL(node.getAttribute('href')) : '';
+      if (!allowed.has(tag) || (tag === 'a' && !href)) {
         for (const child of node.childNodes) fragment.append(cloneSafe(child));
         return fragment;
       }
       const clean = document.createElement(tag);
-      if (tag === 'section' && node.getAttribute('class') === 'ai-enrichment') clean.className = 'ai-enrichment';
+      if (tag === 'section' && node.getAttribute('class') === 'ai-enrichment') {
+        clean.className = 'ai-enrichment';
+        if (node.dataset.folded === 'true') clean.dataset.folded = 'true';
+      }
+      if (href) clean.setAttribute('href', href);
       for (const child of node.childNodes) clean.append(cloneSafe(child));
       fragment.append(clean);
       return fragment;
@@ -169,10 +185,15 @@
     });
   }
 
-  function snapshotDocument() {
+  function documentSource() {
     const persisted = body.cloneNode(true);
-    persisted.querySelectorAll('.ai-delete').forEach(button => button.remove());
+    persisted.querySelectorAll('.ai-controls').forEach(controls => controls.remove());
+    persisted.querySelectorAll('.ai-content').forEach(content => content.replaceWith(...content.childNodes));
     restoreMathSource(persisted);
+    return persisted;
+  }
+
+  function snapshotDocument(persisted = documentSource()) {
     return {title: title.value.trim() || 'Nota libre', rich_html: sanitizeHTML(persisted.innerHTML)};
   }
 
@@ -192,7 +213,11 @@
 
   function recordHistory(current) {
     if (applyingHistory) { lastSavedSnapshot = current; return; }
-    if (!lastSavedSnapshot || (lastSavedSnapshot.title === current.title && lastSavedSnapshot.rich_html === current.rich_html)) return;
+    const unfolded = html => html.replaceAll(' data-folded="true"', '');
+    if (!lastSavedSnapshot || (lastSavedSnapshot.title === current.title && unfolded(lastSavedSnapshot.rich_html) === unfolded(current.rich_html))) {
+      lastSavedSnapshot = current;
+      return;
+    }
     activeHistory.push({...lastSavedSnapshot, at: Date.now()});
     if (activeHistory.length > 12) activeHistory.shift();
     activeCard.dataset.history = JSON.stringify(activeHistory);
@@ -207,6 +232,8 @@
     const previous = activeHistory.pop();
     applyingHistory = true;
     try {
+      savedContext = null;
+      updateContextQuote();
       title.value = previous.title || 'Nota libre';
       body.innerHTML = sanitizeHTML(previous.rich_html) || '<p><br></p>';
       renderMath(body);
@@ -226,7 +253,18 @@
       .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
   }
 
-  function answerAsHTML(answer) {
+  function answerAsHTML(answer, sources, webStatus = 'off') {
+    const links = new Map((sources || []).map(source => [source.id, source]));
+    const cited = new Set();
+    function format(line) {
+      return inlineMarkdown(line).replace(/\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$.*?\$\$|\$[^$]+\$|\[(\d+)\]/g, (match, id) => {
+        if (!id || webStatus === 'off') return match;
+        const href = sourceURL(links.get(Number(id))?.url);
+        if (!href) return '';
+        cited.add(Number(id));
+        return `<a href="${escapeHTML(href)}">[${Number(id)}]</a>`;
+      });
+    }
     const lines = String(answer || '').replace(/\r\n?/g, '\n').split('\n');
     const out = ['<section class="ai-enrichment">'];
     let list = '';
@@ -237,41 +275,85 @@
       const numbered = trimmed.match(/^\d+[.)]\s+(.+)/);
       const heading = trimmed.match(/^#{1,4}\s+(.+)/);
       if (!trimmed) { closeList(); continue; }
-      if (heading) { closeList(); out.push(`<h3>${inlineMarkdown(heading[1])}</h3>`); continue; }
+      if (heading) { closeList(); out.push(`<h3>${format(heading[1])}</h3>`); continue; }
       if (bullet || numbered) {
         const wanted = bullet ? 'ul' : 'ol';
         if (list !== wanted) { closeList(); list = wanted; out.push(`<${list}>`); }
-        out.push(`<li>${inlineMarkdown((bullet || numbered)[1])}</li>`);
+        out.push(`<li>${format((bullet || numbered)[1])}</li>`);
         continue;
       }
       closeList();
-      if (trimmed.startsWith('> ')) out.push(`<blockquote>${inlineMarkdown(trimmed.slice(2))}</blockquote>`);
-      else out.push(`<p>${inlineMarkdown(trimmed)}</p>`);
+      if (trimmed.startsWith('> ')) out.push(`<blockquote>${format(trimmed.slice(2))}</blockquote>`);
+      else out.push(`<p>${format(trimmed)}</p>`);
     }
     closeList();
+    if (cited.size) {
+      const refs = [...cited].map(id => {
+        const source = links.get(id);
+        return `<a href="${escapeHTML(sourceURL(source.url))}">[${id}] ${escapeHTML(source.title)}</a>`;
+      });
+      out.push(`<p>Fuentes: ${refs.join(' · ')}</p>`);
+    } else if (webStatus !== 'off') {
+      const note = webStatus === 'unavailable' ? 'La búsqueda web no estuvo disponible.' : 'La respuesta no pudo respaldarse con fuentes web.';
+      out.push(`<p><em>${note}</em></p>`);
+    }
     out.push('</section>');
     return sanitizeHTML(out.join(''));
   }
 
   function enhanceClarifications(root = body) {
-    root.querySelectorAll('.ai-enrichment').forEach(section => {
-      const content = section.cloneNode(true);
-      content.querySelectorAll('.ai-delete').forEach(button => button.remove());
-      if (!content.textContent.trim()) { section.remove(); return; }
-      if (section.querySelector('.ai-delete')) return;
+    root.querySelectorAll('section.ai-enrichment').forEach(section => {
+      if (section.querySelector(':scope > .ai-controls')) return;
+      if (!section.textContent.trim()) { section.remove(); return; }
+      const content = document.createElement('div');
+      content.className = 'ai-content';
+      content.append(...section.childNodes);
+      const controls = document.createElement('div');
+      controls.className = 'ai-controls';
+      controls.contentEditable = 'false';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'ai-toggle';
+      const preview = document.createElement('span');
+      preview.className = 'ai-preview';
+      const updateToggle = () => {
+        const folded = section.dataset.folded === 'true';
+        content.hidden = folded;
+        toggle.setAttribute('aria-expanded', String(!folded));
+        toggle.setAttribute('aria-label', folded ? 'Desplegar aclaración' : 'Plegar aclaración');
+        toggle.title = toggle.getAttribute('aria-label');
+        toggle.textContent = folded ? '▸' : '▾';
+        if (folded) {
+          const intro = [...content.childNodes].find(node => !node.matches?.('.ai-enrichment') && node.textContent.trim());
+          preview.textContent = (intro?.textContent || 'Aclaración').replace(/\s+/g, ' ').trim().slice(0, 100);
+        } else preview.textContent = '';
+      };
+      toggle.addEventListener('click', () => {
+        if (section.dataset.folded === 'true') delete section.dataset.folded;
+        else section.dataset.folded = 'true';
+        updateToggle();
+        saveDocument(true);
+      });
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'ai-delete';
       button.contentEditable = 'false';
       button.textContent = '×';
-      button.setAttribute('aria-label', 'Eliminar esta aclaración de IA');
+      button.setAttribute('aria-label', 'Eliminar esta aclaración y sus subaclaraciones');
+      button.title = button.getAttribute('aria-label');
       button.addEventListener('mousedown', event => event.preventDefault());
       button.addEventListener('click', () => {
+        if (savedContext && section.contains(savedContext.target?.container)) {
+          savedContext = null;
+          updateContextQuote();
+        }
         section.remove();
         saveDocument(true);
         status.textContent = 'Aclaración eliminada y guardada.';
       });
-      section.append(button);
+      controls.append(toggle, preview, button);
+      section.append(controls, content);
+      updateToggle();
     });
   }
 
@@ -285,11 +367,10 @@
     if (!activeCard) return;
     clearTimeout(saveTimer);
     const commit = () => {
+      saveTimer = null;
       if (!activeCard) return;
-      const persisted = body.cloneNode(true);
-      persisted.querySelectorAll('.ai-delete').forEach(button => button.remove());
-      restoreMathSource(persisted);
-      const snapshot = {title: title.value.trim() || 'Nota libre', rich_html: sanitizeHTML(persisted.innerHTML)};
+      const persisted = documentSource();
+      const snapshot = snapshotDocument(persisted);
       recordHistory(snapshot);
       activeCard.querySelector('.card-title').textContent = snapshot.title;
       activeCard.querySelector('textarea').value = persisted.innerText.replace(/\u00a0/g, ' ').trimEnd();
@@ -365,21 +446,26 @@
     if (!selection || selection.isCollapsed || !selection.anchorNode || !selection.focusNode ||
         !body.contains(selection.anchorNode) || !body.contains(selection.focusNode)) return null;
     const text = selection.toString().trim();
-    return text ? {text, range: selection.getRangeAt(0).cloneRange()} : null;
+    const target = insertionTarget(selection.getRangeAt(0).startContainer);
+    return text && target ? {text, target} : null;
   }
 
-  function insertionBlock(range) {
-    if (!range || !body.contains(range.startContainer)) return null;
-    let node = range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer : range.startContainer.parentElement;
-    while (node && node !== body) {
-      if (node.matches('li')) return node.closest('ul,ol') || node;
-      if (node.matches('p,h1,h2,h3,h4,blockquote')) return node;
-      node = node.parentElement;
-    }
-    return null;
+  function insertionTarget(start) {
+    const element = start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement;
+    if (element.closest('.ai-controls')) return null;
+    const container = element.closest('.ai-content') || body;
+    let block = start;
+    while (block && block !== container && block.parentNode !== container) block = block.parentNode;
+    return {container, block: block === container ? null : block};
   }
 
   body.addEventListener('input', () => saveDocument());
+  body.addEventListener('click', event => {
+    const href = sourceURL(event.target.closest('a[href]')?.getAttribute('href'));
+    if (!href || !window.getSelection()?.isCollapsed) return;
+    event.preventDefault();
+    window.open(href, '_blank', 'noopener,noreferrer');
+  });
   title.addEventListener('input', () => saveDocument());
   const closeButton = shell.querySelector('#docClose');
   const contextButton = shell.querySelector('#docUseContext');
@@ -408,6 +494,12 @@
     status.textContent = 'Contexto seleccionado quitado.';
   });
   askButton.addEventListener('pointerdown', () => { selectionAtAsk = getSelectionSnapshot(); }, {capture: true});
+  questionInput.addEventListener('pointerdown', () => {
+    const snapshot = getSelectionSnapshot();
+    if (!snapshot) return;
+    savedContext = snapshot;
+    updateContextQuote();
+  });
   askButton.addEventListener('mousedown', event => event.preventDefault());
   shell.querySelector('#docBold').addEventListener('click', () => { document.execCommand('bold'); saveDocument(); });
   shell.querySelector('#docItalic').addEventListener('click', () => { document.execCommand('italic'); saveDocument(); });
@@ -432,40 +524,56 @@
 
   askButton.addEventListener('click', async () => {
     if (!activeCard) return;
-    const material = body.innerText.trim();
+    const material = documentSource().innerText.trim();
     if (!material) { status.textContent = 'Escribí o cargá algo de material primero.'; return; }
     const requestContext = savedContext || selectionAtAsk || getSelectionSnapshot();
     selectionAtAsk = null;
     const selected = requestContext?.text || '';
-    const insertionRange = requestContext?.range?.cloneRange() || null;
-    const question = shell.querySelector('#docQuestion').value.trim();
+    const target = requestContext?.target || {container: body, block: null};
+    const question = questionInput.value.trim();
+    const searchQuery = searchWeb.checked ? question.slice(0, 400) : '';
+    if (searchWeb.checked && !searchQuery) {
+      status.textContent = 'Escribí la pregunta que querés buscar en internet.';
+      questionInput.focus();
+      return;
+    }
+    const requestCard = activeCard;
+    const targetIsLive = () => activeCard === requestCard && body.contains(target.container) &&
+      (!target.block || target.block.parentNode === target.container);
+    if (!targetIsLive()) {
+      savedContext = null;
+      updateContextQuote();
+      status.textContent = 'El fragmento cambió; seleccionalo de nuevo.';
+      return;
+    }
     const config = window.StudyCanvas.getConfig();
     const selectedText = selected ? `\n\nFRAGMENTO QUE EL ESTUDIANTE SEÑALÓ COMO SU DUDA PRINCIPAL:\n<fragmento_seleccionado>\n${selected}\n</fragmento_seleccionado>` : '';
     const focusedContext = selected ? `${material}\n\nFRAGMENTO ELEGIDO PARA ACLARAR:\n${selected}` : material;
     const userFocus = question ? `\n\nDuda concreta del estudiante: ${question}` : '';
-    const prompt = `Sos una compañera de estudio. En español, aclará el material con precisión y sin inventar. El fragmento señalado es el punto exacto que el estudiante no entiende: explicá ese pasaje de forma clara, apoyándote en el contexto alrededor, y amplialo solo con lo necesario. No repitas ni reescribas todo el documento. Si hay selección, devolvé una explicación breve, directamente después de ese pasaje, en uno o dos párrafos y sin título, etiqueta, marco ni encabezado. Si no hay selección, respondé sobre el documento completo con concisión. Escribí toda expresión matemática en LaTeX delimitado: \( ... \) para fórmulas en línea y \[ ... \] para ecuaciones centradas; nunca dejes ecuaciones como texto plano ni reemplaces símbolos por aproximaciones Unicode. Usá ecuación centrada solo cuando mejore la lectura.\n${userFocus}${selectedText}`;
+    const prompt = String.raw`Sos una compañera de estudio. En español, aclará con precisión el pasaje seleccionado, o el documento si no hay selección. Respondé en uno o dos párrafos sin título y sin repetir el material. Usá LaTeX delimitado: \( ... \) en línea y \[ ... \] para ecuaciones centradas. No inventes citas.` + userFocus + selectedText;
     askButton.disabled = true;
     closeButton.disabled = true;
-    status.textContent = selected
+    status.textContent = searchQuery ? 'Buscando fuentes y preparando la aclaración…' : selected
       ? `Contexto guardado (${selected.length} caracteres). La aclaración se insertará junto a ese pasaje…`
       : 'La compañera está revisando el documento completo…';
     try {
       const response = await fetch('api/chat', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({provider: config.provider, model: config.model, key: config.key, baseUrl: config.baseUrl, prompt, context: focusedContext})
+        body: JSON.stringify({model: config.model, prompt, context: focusedContext, search_query: searchQuery})
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      if (!targetIsLive()) throw new Error('el fragmento cambió; seleccionalo de nuevo');
       const generated = document.createElement('div');
-      generated.innerHTML = answerAsHTML(data.answer);
+      generated.innerHTML = answerAsHTML(data.answer, data.sources, data.web_status);
       renderMath(generated);
       const clarification = generated.firstElementChild;
       enhanceClarifications(generated);
-      const anchor = insertionBlock(insertionRange);
-      if (anchor?.parentNode) anchor.after(clarification);
-      else body.append(clarification);
-      shell.querySelector('#docQuestion').value = '';
+      if (!clarification?.textContent.trim()) throw new Error('la respuesta no contiene una aclaración');
+      if (target.block) target.block.after(clarification);
+      else target.container.append(clarification);
+      questionInput.value = '';
       saveDocument(true);
       savedContext = null;
       updateContextQuote();
@@ -481,6 +589,6 @@
   });
 
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !shell.hidden) closeDocument();
+    if (event.key === 'Escape' && !shell.hidden && !closeButton.disabled) closeDocument();
   });
 })();
