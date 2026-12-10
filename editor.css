@@ -14,6 +14,20 @@
 .document-content .ai-controls .ai-delete {margin-inline-start:auto}
 .ai-preview {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-style:italic}
 .ai-content[hidden] {display:none!important}
+.doc-edit-tools {width:min(850px,100%);margin-inline:auto;font:14px/1.4 system-ui,sans-serif}
+.doc-edit-tools summary {cursor:pointer;color:#355538;font-weight:650}
+.doc-edit-form,.doc-edit-actions {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.doc-edit-form {margin-block:.45rem .2rem}
+.doc-edit-form input {flex:1 1 210px;min-width:0;padding:.5rem .65rem;border:1px solid #9eaf9f;border-radius:6px;color:#203128;background:#fff}
+#docEditStatus {font-size:.83rem;color:#355538}
+.doc-edit-review {width:min(850px,100%);box-sizing:border-box;margin:.75rem auto;padding:.8rem 1rem;border:1px solid #aebdaf;border-radius:9px;background:#f6f9f4;color:#25352a;font:14px/1.5 system-ui,sans-serif}
+.doc-edit-review[hidden] {display:none}
+.doc-edit-review h2 {font-size:1rem;margin:0}
+.doc-edit-review ol {max-height:min(32vh,260px);overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;padding-inline-start:1.8rem}
+.doc-edit-review li {margin-block:.35rem}
+.doc-edit-review del {background:#fce2e1;color:#821f2a}
+.doc-edit-review ins {background:#d9f0df;color:#17572c;text-decoration:underline}
+.doc-edit-target {outline:2px solid #a9bfa2;outline-offset:2px}
 .document-content table {border-collapse:collapse;max-width:100%;margin-block:.5em 1em;table-layout:fixed}
 .document-content :is(td,th) {border:1px solid #d3d9d0;padding:.35em .6em;vertical-align:top;overflow-wrap:anywhere}
 .document-content td p:last-child,.document-content li p:last-child {margin-bottom:0}

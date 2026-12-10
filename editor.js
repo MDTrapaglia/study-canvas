@@ -28,8 +28,26 @@
           <label class="doc-web-option" title="Solo se envía la pregunta al buscador"><input id="docSearchWeb" type="checkbox"> Buscar en internet y citar</label>
         </div>
       </div>
+      <details class="doc-edit-tools">
+        <summary>Editar documento con IA</summary>
+        <form id="docEditForm" class="doc-edit-form">
+          <input id="docEditPrompt" type="text" required maxlength="2000" aria-label="Cambios para todo el documento" placeholder="Ej.: corregí la ortografía sin cambiar el sentido">
+          <button id="docEditAsk" class="doc-ai-button" type="submit">Proponer cambios</button>
+        </form>
+        <div id="docEditStatus" role="status"></div>
+      </details>
     </header>
-    <div class="doc-scroll"><article id="docBody" class="document-content" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true"></article></div>
+    <div class="doc-scroll">
+      <section id="docEditReview" class="doc-edit-review" aria-labelledby="docEditReviewTitle" hidden>
+        <h2 id="docEditReviewTitle">Cambios pendientes</h2>
+        <p><del>Se quita</del> <ins>Se agrega</ins></p>
+        <ol id="docEditChanges"></ol>
+        <div class="doc-edit-actions">
+          <button id="docEditAccept" class="doc-ai-button" type="button">Aceptar cambios</button>
+          <button id="docEditDiscard" class="doc-back" type="button">Descartar</button>
+        </div>
+      </section>
+      <article id="docBody" class="document-content" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true"></article></div>
   `;
   document.body.appendChild(shell);
 
@@ -452,7 +470,11 @@
     else saveTimer = setTimeout(commit, 450);
   }
 
+  const documentEdits = window.setupStudyCanvasEdits({shell, body, snapshot: snapshotDocument,
+    save: () => saveDocument(true), afterApply: () => { savedContext = null; updateContextQuote(); }});
+
   function openDocument(card) {
+    documentEdits.reset();
     if (activeCard && activeCard !== card) saveDocument(true);
     activeCard = card;
     savedContext = null;
@@ -473,6 +495,7 @@
   }
 
   function closeDocument() {
+    documentEdits.reset();
     saveDocument(true);
     activeCard = null;
     activeHistory = [];
