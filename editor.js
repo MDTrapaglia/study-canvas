@@ -45,8 +45,6 @@
   let lastSavedSnapshot = null;
   let applyingHistory = false;
   let saveTimer = null;
-  let selectionAtAsk = null;
-  let selectionAtContext = null;
   let savedContext = null;
   const contextQuote = shell.querySelector('#docContextQuote');
   const contextText = shell.querySelector('#docContextText');
@@ -458,8 +456,7 @@
     if (activeCard && activeCard !== card) saveDocument(true);
     activeCard = card;
     savedContext = null;
-    selectionAtAsk = null;
-    selectionAtContext = null;
+
     updateContextQuote();
     title.value = card.querySelector('.card-title').textContent;
     const stored = card.dataset.richHtml || '';
@@ -511,18 +508,34 @@
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed || !selection.anchorNode || !selection.focusNode ||
         !body.contains(selection.anchorNode) || !body.contains(selection.focusNode)) return null;
-    const text = selection.toString().trim();
-    const target = insertionTarget(selection.getRangeAt(0).startContainer);
-    return text && target ? {text, target} : null;
+    const range = selection.getRangeAt(0).cloneRange();
+    const text = range.toString().trim();
+    if (!text) return null;
+    const root = range.commonAncestorContainer;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let last = null;
+    for (let leaf = root.nodeType === Node.TEXT_NODE ? root : walker.nextNode(); leaf; leaf = walker.nextNode()) {
+      if (!range.intersectsNode(leaf) || leaf.parentElement.closest('.ai-controls')) continue;
+      const start = leaf === range.startContainer ? range.startOffset : 0;
+      const end = leaf === range.endContainer ? range.endOffset : leaf.length;
+      if (leaf.data.slice(start, end).trim()) last = leaf;
+    }
+    return last ? {text, range, target: insertionTarget(last)} : null;
   }
 
-  function insertionTarget(start) {
-    const element = start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement;
-    if (element.closest('.ai-controls')) return null;
-    const container = element.closest('.ai-content') || body;
-    let block = start;
-    while (block && block !== container && block.parentNode !== container) block = block.parentNode;
-    return {container, block: block === container ? null : block};
+  function insertionTarget(leaf) {
+    const boundary = leaf.parentElement.closest('.ai-content, td, th, #docBody');
+    const blocks = 'p,h1,h2,h3,h4,h5,h6,blockquote,div,section,ul,ol,table';
+    let block = leaf;
+    for (let node = leaf.parentElement; node !== boundary; node = node.parentElement) {
+      // Insert after a list rather than placing a section among its list items.
+      if (node.matches('ul,ol') || (block === leaf && node.matches(blocks))) block = node;
+    }
+    if (block === leaf) {
+      while (block.parentNode !== boundary) block = block.parentNode;
+      while (block.nextSibling && !block.nextSibling.matches?.(blocks)) block = block.nextSibling;
+    }
+    return {container: block.parentNode, block};
   }
 
   body.addEventListener('input', () => saveDocument());
@@ -557,11 +570,17 @@
   shell.querySelector('#docBold').addEventListener('mousedown', event => event.preventDefault());
   shell.querySelector('#docItalic').addEventListener('mousedown', event => event.preventDefault());
   shell.querySelector('#docHighlight').addEventListener('mousedown', event => event.preventDefault());
-  contextButton.addEventListener('pointerdown', () => { selectionAtContext = getSelectionSnapshot(); }, {capture: true});
   contextButton.addEventListener('mousedown', event => event.preventDefault());
+  function rememberSelection() {
+    const snapshot = getSelectionSnapshot();
+    if (!snapshot) return;
+    savedContext = snapshot;
+    updateContextQuote();
+  }
+  shell.querySelector('.doc-tools').addEventListener('pointerdown', rememberSelection, {capture: true});
+  body.addEventListener('focusout', rememberSelection);
   contextButton.addEventListener('click', () => {
-    savedContext = selectionAtContext || getSelectionSnapshot();
-    selectionAtContext = null;
+    rememberSelection();
     if (!savedContext) {
       status.textContent = 'Seleccioná primero el fragmento que querés usar como contexto.';
       return;
@@ -571,16 +590,11 @@
   });
   clearContextButton.addEventListener('click', () => {
     savedContext = null;
+    if (getSelectionSnapshot()) window.getSelection().removeAllRanges();
     updateContextQuote();
     status.textContent = 'Contexto seleccionado quitado.';
   });
-  askButton.addEventListener('pointerdown', () => { selectionAtAsk = getSelectionSnapshot(); }, {capture: true});
-  questionInput.addEventListener('pointerdown', () => {
-    const snapshot = getSelectionSnapshot();
-    if (!snapshot) return;
-    savedContext = snapshot;
-    updateContextQuote();
-  });
+
   askButton.addEventListener('mousedown', event => event.preventDefault());
   shell.querySelector('#docBold').addEventListener('click', () => { document.execCommand('bold'); saveDocument(); });
   shell.querySelector('#docItalic').addEventListener('click', () => { document.execCommand('italic'); saveDocument(); });
@@ -607,10 +621,12 @@
     if (!activeCard) return;
     const material = documentSource().innerText.trim();
     if (!material) { status.textContent = 'Escribí o cargá algo de material primero.'; return; }
-    const requestContext = savedContext || selectionAtAsk || getSelectionSnapshot();
-    selectionAtAsk = null;
-    const selected = requestContext?.text || '';
-    const target = requestContext?.target || {container: body, block: null};
+    const requestContext = getSelectionSnapshot() || savedContext;
+    if (!requestContext) {
+      status.textContent = 'Seleccioná el fragmento que querés aclarar. Para preguntas generales, usá el chat lateral.';
+      return;
+    }
+    const {text: selected, range, target} = requestContext;
     const question = questionInput.value.trim();
     const searchQuery = searchWeb.checked ? question.slice(0, 400) : '';
     if (searchWeb.checked && !searchQuery) {
@@ -620,7 +636,8 @@
     }
     const requestCard = activeCard;
     const targetIsLive = () => activeCard === requestCard && body.contains(target.container) &&
-      (!target.block || target.block.parentNode === target.container);
+      target.block.parentNode === target.container && body.contains(range.commonAncestorContainer) &&
+      range.toString().trim() === selected;
     if (!targetIsLive()) {
       savedContext = null;
       updateContextQuote();
@@ -631,12 +648,11 @@
     const selectedText = selected ? `\n\nFRAGMENTO QUE EL ESTUDIANTE SEÑALÓ COMO SU DUDA PRINCIPAL:\n<fragmento_seleccionado>\n${selected}\n</fragmento_seleccionado>` : '';
     const focusedContext = selected ? `${material}\n\nFRAGMENTO ELEGIDO PARA ACLARAR:\n${selected}` : material;
     const userFocus = question ? `\n\nDuda concreta del estudiante: ${question}` : '';
-    const prompt = String.raw`Sos una compañera de estudio. En español, aclará con precisión el pasaje seleccionado, o el documento si no hay selección. Respondé en uno o dos párrafos sin título y sin repetir el material. Usá LaTeX delimitado: \( ... \) en línea y \[ ... \] para ecuaciones centradas. No inventes citas.` + userFocus + selectedText;
+    const prompt = String.raw`Sos una compañera de estudio. En español, aclará con precisión el pasaje seleccionado. Respondé en uno o dos párrafos sin título y sin repetir el material. Usá LaTeX delimitado: \( ... \) en línea y \[ ... \] para ecuaciones centradas. No inventes citas.` + userFocus + selectedText;
     askButton.disabled = true;
     closeButton.disabled = true;
-    status.textContent = searchQuery ? 'Buscando fuentes y preparando la aclaración…' : selected
-      ? `Contexto guardado (${selected.length} caracteres). La aclaración se insertará junto a ese pasaje…`
-      : 'La compañera está revisando el documento completo…';
+    status.textContent = searchQuery ? 'Buscando fuentes y preparando la aclaración…'
+      : 'La aclaración se insertará justo después del pasaje seleccionado…';
     try {
       const response = await fetch('api/chat', {
         method: 'POST',
@@ -652,15 +668,13 @@
       const clarification = generated.firstElementChild;
       enhanceClarifications(generated);
       if (!clarification?.textContent.trim()) throw new Error('la respuesta no contiene una aclaración');
-      if (target.block) target.block.after(clarification);
-      else target.container.append(clarification);
+      target.block.after(clarification);
       questionInput.value = '';
       saveDocument(true);
       savedContext = null;
+      if (getSelectionSnapshot()?.text === selected) window.getSelection().removeAllRanges();
       updateContextQuote();
-      status.textContent = selected
-        ? 'Aclaración insertada junto al pasaje señalado; podés editarla o eliminarla.'
-        : 'Aclaración añadida al documento; podés editarla o eliminarla.';
+      status.textContent = 'Aclaración insertada después del pasaje señalado.';
     } catch (error) {
       status.textContent = `No se pudo completar la edición: ${error.message}`;
     } finally {

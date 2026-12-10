@@ -6,7 +6,7 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 - Canvas de tarjetas libres, movibles por drag y editables en línea; cambios guardados automáticamente en el servidor.
 - Cada tarjeta abre un editor inmersivo a pantalla completa: título editable, formato, selección resaltable y guardado automático de texto enriquecido.
 - El botón **Deshacer** restaura versiones anteriores del documento incluso después de recargar; conserva hasta 12 pasos por tarjeta con un límite global de almacenamiento.
-- La IA crea una aclaración breve junto al párrafo de la duda. Se integra al texto: sin título ni recuadro, solo otra tipografía y color. Cada aclaración se puede eliminar.
+- La IA crea una aclaración breve justo después del párrafo donde termina el fragmento seleccionado, incluso dentro de texto importado. Sin selección, el editor pide que marques el fragmento; las preguntas generales van al chat lateral. Se integra al texto: sin título ni recuadro, solo otra tipografía y color. Cada aclaración se puede eliminar.
 - Las subaclaraciones se insertan dentro de la aclaración del pasaje seleccionado. Cada nivel se identifica por su color y cada rama tiene un control de plegado independiente; el estado se guarda sin sumar pasos al historial.
 - **Buscar en internet y citar** usa el buscador configurado en Hermes para la pregunta escrita (no envía el documento al buscador). Solo se enlazan referencias devueltas por la búsqueda; si no respaldan la respuesta, se indica.
 - El editor de pantalla completa acepta pegado HTML de Word y otras apps: normaliza títulos, énfasis, colores, listas y tablas de texto. Se conserva el formato compatible al guardar y deshacer; se descartan imágenes y diseño de página.
