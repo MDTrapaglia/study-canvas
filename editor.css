@@ -14,4 +14,7 @@
 .document-content .ai-controls .ai-delete {margin-inline-start:auto}
 .ai-preview {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-style:italic}
 .ai-content[hidden] {display:none!important}
+.document-content table {border-collapse:collapse;max-width:100%;margin-block:.5em 1em;table-layout:fixed}
+.document-content :is(td,th) {border:1px solid #d3d9d0;padding:.35em .6em;vertical-align:top;overflow-wrap:anywhere}
+.document-content td p:last-child,.document-content li p:last-child {margin-bottom:0}
 .document-content a[href] {color:#245c69;text-decoration:underline;text-underline-offset:.15em;cursor:pointer}

@@ -77,7 +77,7 @@ def safe_source_url(value):
 
 
 class RichTextSanitizer(HTMLParser):
-    ALLOWED = {'p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 'mark', 'ul', 'ol', 'li', 'blockquote', 'section', 'div', 'span', 'a'}
+    ALLOWED = {'p', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'b', 'em', 'i', 'u', 'mark', 's', 'strike', 'del', 'sub', 'sup', 'ul', 'ol', 'li', 'blockquote', 'section', 'div', 'span', 'a', 'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'}
     VOID = {'br'}
     DROP_CONTENT = {'script', 'style', 'iframe', 'object', 'svg', 'math'}
 
@@ -109,6 +109,19 @@ class RichTextSanitizer(HTMLParser):
             href = safe_source_url(attrs.get('href'))
             if href:
                 safe_attrs = f' href="{escape(href, quote=True)}"'
+        numeric_attrs = ('colspan', 'rowspan') if tag in {'th', 'td'} else ('start',) if tag == 'ol' else ()
+        for name in numeric_attrs:
+            value = attrs.get(name) or ''
+            if re.fullmatch(r'[1-9][0-9]{0,3}', value):
+                safe_attrs += f' {name}="{value}"'
+        formats = []
+        for declaration in (attrs.get('style') or '').lower().split(';'):
+            name, _, value = (part.strip() for part in declaration.partition(':'))
+            if ((name in {'color', 'background-color'} and re.fullmatch(r'#[0-9a-f]{6}', value))
+                    or (name == 'text-align' and value in {'left', 'right', 'center', 'justify'})):
+                formats.append(f'{name}:{value}')
+        if formats:
+            safe_attrs += ' style="' + ';'.join(formats) + '"'
         self.parts.append(f'<{tag}{safe_attrs}>')
         if tag not in self.VOID:
             self.stack.append(tag)

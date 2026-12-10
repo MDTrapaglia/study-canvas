@@ -7,6 +7,14 @@ from server import sanitize_history, sanitize_rich_html, trim_canvas_history
 
 
 class RichHtmlSanitizerTests(unittest.TestCase):
+    def test_pasted_format_survives_save_and_history(self):
+        rich = ('<h5 style="text-align:center">Título</h5><table><tbody><tr><td colspan="2" width="500">'
+                '<span style="color:#123456;background-color:#ffff00;font-family:Calibri">'
+                '<s>texto</s><sup>2</sup><sub>3</sub></span></td></tr></tbody></table>')
+        expected = rich.replace(' width="500"', '').replace(';font-family:Calibri', '')
+        self.assertEqual(sanitize_rich_html(rich), expected)
+        self.assertEqual(sanitize_history([{'rich_html': rich}])[0]['rich_html'], expected)
+
     def test_keeps_nested_clarifications_fold_state_and_safe_citations(self):
         rich = ('<section class="ai-enrichment"><p>Texto <a href="https://example.org/a?q=1&amp;x=2" '
                 'onclick="bad()">[1]</a></p><section class="ai-enrichment" data-folded="true">'

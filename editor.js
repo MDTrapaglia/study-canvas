@@ -52,6 +52,8 @@
   const contextText = shell.querySelector('#docContextText');
   const allowed = new Set(['p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 'mark', 'ul', 'ol', 'li', 'blockquote', 'section', 'div', 'span', 'a']);
   const dropped = new Set(['script', 'style', 'iframe', 'object', 'svg', 'math']);
+  for (const tag of 'h5 h6 s strike del sub sup table caption thead tbody tfoot tr th td'.split(' ')) allowed.add(tag);
+  const colorParser = document.createElement('canvas').getContext('2d');
 
   function escapeHTML(value) {
     return String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -71,33 +73,97 @@
     } catch { return ''; }
   }
 
-  function sanitizeHTML(value) {
-    const parsed = new DOMParser().parseFromString(String(value || ''), 'text/html');
+  function normalizeWordLists(root) {
+    for (const parent of [root, ...root.querySelectorAll('div, td, th, blockquote')]) {
+      let stack = [];
+      for (const node of [...parent.childNodes]) {
+        if (node.nodeType === Node.COMMENT_NODE || (node.nodeType === Node.TEXT_NODE && !node.textContent.trim())) continue;
+        const match = node.matches?.('p') && node.getAttribute('style')?.match(/\bmso-list:\s*([\w]+)\s+level([1-9][0-9]?)\b/i);
+        if (!match) { stack = []; continue; }
+        const marker = node.querySelector('[style*="mso-list:Ignore" i], [style*="mso-list: Ignore" i]');
+        const ordinal = marker?.textContent.trim().match(/^([1-9][0-9]{0,3})[.)]/);
+        const tag = ordinal || /^[A-Za-z]{1,5}[.)]/.test(marker?.textContent.trim() || '') ? 'ol' : 'ul';
+        const level = Math.min(Number(match[2]), stack.length + 1);
+        stack = stack.slice(0, level);
+        let entry = stack[level - 1];
+        if (!entry || entry.tag !== tag || entry.key !== match[1]) {
+          const list = document.createElement(tag);
+          if (ordinal && ordinal[1] !== '1') list.setAttribute('start', ordinal[1]);
+          if (level > 1) stack[level - 2].list.lastElementChild.append(list);
+          else node.before(list);
+          entry = stack[level - 1] = {list, tag, key: match[1]};
+        }
+        marker?.remove();
+        const item = document.createElement('li');
+        // Keep paragraph-level formatting within the list item.
+        item.append(node);
+        entry.list.append(item);
+      }
+    }
+  }
+
+  function sanitizeHTML(value, {clipboard = false} = {}) {
+    // Template contents stay inert, including elements that could load external resources.
+    const parsed = document.createElement('template');
+    parsed.innerHTML = String(value || '');
+    if (clipboard) normalizeWordLists(parsed.content);
     function cloneSafe(node) {
       if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue || '');
       if (node.nodeType !== Node.ELEMENT_NODE) return document.createDocumentFragment();
-      const tag = node.tagName.toLowerCase();
-      if (dropped.has(tag)) return document.createDocumentFragment();
+      const original = node.tagName.toLowerCase();
+      if (dropped.has(original) || (clipboard && ['head', 'title', 'xml', 'template'].includes(original))) return document.createDocumentFragment();
+      if (clipboard && original === 'o:p' && !node.textContent.trim()) return document.createDocumentFragment();
+      const tag = clipboard && original === 'p' && node.classList.contains('MsoTitle') ? 'h1' : original === 'font' ? 'span' : original;
       const aiHeading = node.parentElement?.closest('section.ai-enrichment') && /^h[1-4]$/.test(tag);
       if (aiHeading && /^(versión aclarada(?: y ampliaciones de ia)?|respuestas a mis dudas|sugerencias para expandir)$/i.test(node.textContent.trim())) return document.createDocumentFragment();
       const fragment = document.createDocumentFragment();
       const href = tag === 'a' ? sourceURL(node.getAttribute('href')) : '';
-      if (!allowed.has(tag) || (tag === 'a' && !href)) {
+      if (!allowed.has(tag) || (tag === 'a' && !href) ||
+          (clipboard && tag === 'div' && /^WordSection\d*$/i.test(node.className))) {
         for (const child of node.childNodes) fragment.append(cloneSafe(child));
         return fragment;
       }
       const clean = document.createElement(tag);
-      if (tag === 'section' && node.getAttribute('class') === 'ai-enrichment') {
+      if (!clipboard && tag === 'section' && node.getAttribute('class') === 'ai-enrichment') {
         clean.className = 'ai-enrichment';
         if (node.dataset.folded === 'true') clean.dataset.folded = 'true';
       }
       if (href) clean.setAttribute('href', href);
-      for (const child of node.childNodes) clean.append(cloneSafe(child));
+      const numericAttrs = ['th', 'td'].includes(tag) ? ['colspan', 'rowspan'] : tag === 'ol' ? ['start'] : [];
+      for (const name of numericAttrs) {
+        const value = node.getAttribute(name);
+        if (/^[1-9][0-9]{0,3}$/.test(value || '')) clean.setAttribute(name, value);
+      }
+      const style = node.style;
+      const formats = [];
+      for (const [name, value] of [['color', style?.color || (original === 'font' && node.getAttribute('color'))], ['background-color', style?.backgroundColor]]) {
+        if (!value || !CSS.supports('color', value)) continue;
+        colorParser.fillStyle = 'rgba(0, 0, 0, 0)';
+        colorParser.fillStyle = value;
+        if (/^#[0-9a-f]{6}$/.test(colorParser.fillStyle)) formats.push(`${name}:${colorParser.fillStyle}`);
+      }
+      const align = style?.textAlign || node.getAttribute('align');
+      if (['left', 'right', 'center', 'justify'].includes(align)) formats.push(`text-align:${align}`);
+      if (formats.length) clean.setAttribute('style', formats.join(';'));
+      let inner = clean;
+      const decoration = (style?.textDecorationLine || style?.textDecoration || '').split(/\s+/);
+      for (const [keep, wrapper] of [
+        [style?.fontWeight === 'bold' || /^[6-9]00$/.test(style?.fontWeight), 'strong'],
+        [/^(italic|oblique)$/.test(style?.fontStyle), 'em'],
+        [decoration.includes('underline'), 'u'], [decoration.includes('line-through'), 's'],
+        [style?.verticalAlign === 'super', 'sup'], [style?.verticalAlign === 'sub', 'sub'],
+      ]) {
+        if (!keep || tag === wrapper || /^(br|div|section|ol|ul|li|table|thead|tbody|tfoot|tr|th|td)$/.test(tag)) continue;
+        const next = document.createElement(wrapper);
+        inner.append(next);
+        inner = next;
+      }
+      for (const child of node.childNodes) inner.append(cloneSafe(child));
       fragment.append(clean);
       return fragment;
     }
     const clean = document.createElement('div');
-    for (const child of parsed.body.childNodes) clean.append(cloneSafe(child));
+    for (const child of parsed.content.childNodes) clean.append(cloneSafe(child));
     return clean.innerHTML;
   }
 
@@ -460,6 +526,21 @@
   }
 
   body.addEventListener('input', () => saveDocument());
+  body.addEventListener('paste', event => {
+    const clipboard = event.clipboardData;
+    if (!activeCard || !clipboard) return;
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || !body.contains(selection.anchorNode) || !body.contains(selection.focusNode)) return;
+    event.preventDefault();
+    const rich = clipboard.getData('text/html');
+    const text = clipboard.getData('text/plain');
+    const html = (rich && sanitizeHTML(rich, {clipboard: true}).trim()) || (text && textAsHTML(text));
+    if (!html) return;
+    if (saveTimer) saveDocument(true);
+    // Use the browser editing operation so block insertion splits paragraphs correctly.
+    if (document.execCommand('insertHTML', false, html)) saveDocument(true);
+    else status.textContent = 'No se pudo pegar en este punto. Probá dentro de un párrafo editable.';
+  });
   body.addEventListener('click', event => {
     const href = sourceURL(event.target.closest('a[href]')?.getAttribute('href'));
     if (!href || !window.getSelection()?.isCollapsed) return;

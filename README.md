@@ -9,6 +9,7 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 - La IA crea una aclaración breve junto al párrafo de la duda. Se integra al texto: sin título ni recuadro, solo otra tipografía y color. Cada aclaración se puede eliminar.
 - Las subaclaraciones se insertan dentro de la aclaración del pasaje seleccionado. Cada nivel se identifica por su color y cada rama tiene un control de plegado independiente; el estado se guarda sin sumar pasos al historial.
 - **Buscar en internet y citar** usa el buscador configurado en Hermes para la pregunta escrita (no envía el documento al buscador). Solo se enlazan referencias devueltas por la búsqueda; si no respaldan la respuesta, se indica.
+- El editor de pantalla completa acepta pegado HTML de Word y otras apps: normaliza títulos, énfasis, colores, listas y tablas de texto. Se conserva el formato compatible al guardar y deshacer; se descartan imágenes y diseño de página.
 - Las ecuaciones y símbolos se renderizan con KaTeX local; también normaliza fórmulas Unicode del material guardado. El LaTeX fuente se conserva al guardar.
 - El botón **Usar como contexto** captura el fragmento antes de que el foco cierre la selección y lo mantiene visible junto al campo de pregunta; se puede quitar antes de consultar.
 - Chat lateral fijo, minimizable y restaurable desde un botón flotante; conserva la conversación en la sesión de página y la preferencia minimizada en el navegador.
