@@ -25,6 +25,8 @@
 .doc-edit-review h2 {font-size:1rem;margin:0}
 .doc-edit-review ol {max-height:min(32vh,260px);overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;padding-inline-start:1.8rem}
 .doc-edit-review li {margin-block:.35rem}
+.doc-edit-sources {display:block;color:#36533d;white-space:normal}
+.doc-edit-sources a {color:#245c69;text-decoration:underline}
 .doc-edit-review del {background:#fce2e1;color:#821f2a}
 .doc-edit-review ins {background:#d9f0df;color:#17572c;text-decoration:underline}
 .doc-edit-target {outline:2px solid #a9bfa2;outline-offset:2px}

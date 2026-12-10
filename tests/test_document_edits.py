@@ -31,6 +31,12 @@ class DocumentEditsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_document_edits('{"document":"Una versión nueva"}', self.blocks)
 
+    def test_citations_are_limited_to_retrieved_source_ids(self):
+        edit = {'block': 2, 'before': 'intacto', 'after': 'revisado'}
+        answer = json.dumps({'edits': [{**edit, 'citations': [9, True, '1', 1, 1]}]})
+        self.assertEqual(parse_document_edits(answer, self.blocks, {1}), [{**edit, 'citations': [1]}])
+        self.assertEqual(parse_document_edits(answer, self.blocks), [edit])
+
 
 if __name__ == '__main__':
     unittest.main()

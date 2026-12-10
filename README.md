@@ -10,7 +10,7 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 - Las subaclaraciones se insertan dentro de la aclaración del pasaje seleccionado. Cada nivel se identifica por su color y cada rama tiene un control de plegado independiente; el estado se guarda sin sumar pasos al historial.
 - **Buscar en internet y citar** usa el buscador configurado en Hermes para la pregunta escrita (no envía el documento al buscador). Solo se enlazan referencias devueltas por la búsqueda; si no respaldan la respuesta, se indica.
 - El editor de pantalla completa acepta pegado HTML de Word y otras apps: normaliza títulos, énfasis, colores, listas y tablas de texto. Se conserva el formato compatible al guardar y deshacer; se descartan imágenes y diseño de página.
-- **Editar documento con IA** propone parches de texto sobre fragmentos exactos. Los cambios se muestran en rojo y verde y solo se guardan al aceptarlos; se pueden descartar o revertir con **Deshacer**.
+- **Editar documento con IA** propone parches de texto sobre fragmentos exactos. Los cambios se muestran en rojo y verde y solo se guardan al aceptarlos. La misma casilla de búsqueda permite consultar fuentes y mostrar sus enlaces en la revisión; se pueden descartar o revertir con **Deshacer**.
 - Las ecuaciones y símbolos se renderizan con KaTeX local; también normaliza fórmulas Unicode del material guardado. El LaTeX fuente se conserva al guardar.
 - El botón **Usar como contexto** captura el fragmento antes de que el foco cierre la selección y lo mantiene visible junto al campo de pregunta; se puede quitar antes de consultar.
 - Chat lateral fijo, minimizable y restaurable desde un botón flotante; conserva la conversación en la sesión de página y la preferencia minimizada en el navegador.

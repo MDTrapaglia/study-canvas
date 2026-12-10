@@ -28,7 +28,7 @@
   function planChanges(edits, runs) {
     if (!Array.isArray(edits) || edits.length > 20) throw new Error('La propuesta no es válida.');
     const spans = new Map();
-    return edits.map(({block, before, after}) => {
+    return edits.map(({block, before, after, citations}) => {
       const run = runs[block - 1];
       if (!Number.isInteger(block) || !run || typeof before !== 'string' || !before.trim() ||
           typeof after !== 'string' || /[\n\r\0]/.test(after) || before === after) throw new Error('Cambio inválido.');
@@ -47,7 +47,7 @@
       while (last < Math.min(oldChars.length, newChars.length) - first && oldChars.at(-1 - last) === newChars.at(-1 - last)) last++;
       const prefix = oldChars.slice(0, first).join('');
       const suffix = oldChars.slice(oldChars.length - last).join('');
-      return {block, run, before, after, prefix, suffix, start: offset + prefix.length, end: limit - suffix.length,
+      return {block, run, before, after, prefix, suffix, citations, start: offset + prefix.length, end: limit - suffix.length,
         removed: before.slice(prefix.length, before.length - suffix.length), added: after.slice(prefix.length, after.length - suffix.length)};
     });
   }
@@ -70,6 +70,7 @@
   window.setupStudyCanvasEdits = ({shell, body, snapshot, save, afterApply}) => {
     const form = shell.querySelector('#docEditForm');
     const input = shell.querySelector('#docEditPrompt');
+    const search = shell.querySelector('#docSearchWeb');
     const submit = shell.querySelector('#docEditAsk');
     const status = shell.querySelector('#docEditStatus');
     const review = shell.querySelector('#docEditReview');
@@ -97,18 +98,22 @@
       const baseline = current();
       const controller = request = new AbortController();
       submit.disabled = true;
-      status.textContent = 'Preparando cambios…';
+      const webSearch = search.checked;
+      status.textContent = webSearch ? 'Buscando fuentes y preparando cambios…' : 'Preparando cambios…';
       try {
         const response = await fetch('api/document-edits', {
           method: 'POST', headers: {'Content-Type': 'application/json'}, signal: controller.signal,
-          body: JSON.stringify({prompt, model: window.StudyCanvas.getConfig().model, blocks: runs.map(run => run.text)}),
+          body: JSON.stringify({prompt, model: window.StudyCanvas.getConfig().model, blocks: runs.map(run => run.text), web_search: webSearch}),
         });
         const data = await response.json();
         if (request !== controller) return;
         if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
         if (baseline !== current()) throw new Error('El documento cambió. Pedí una nueva propuesta.');
         const plan = planChanges(data.edits, runs);
-        if (!plan.length) { status.textContent = 'No se propusieron cambios.'; return; }
+        const searchNote = !webSearch ? '' : data.web_status === 'unavailable' ? ' La búsqueda web no estuvo disponible.'
+          : data.web_status !== 'ok' ? ' La búsqueda no devolvió fuentes.' : '';
+        if (!plan.length) { status.textContent = 'No se propusieron cambios.' + searchNote; return; }
+        const sources = new Map((data.sources || []).map(source => [source.id, source]));
         pending = {baseline, plan};
         for (const change of plan) {
           change.run.host.classList.add('doc-edit-target');
@@ -121,10 +126,26 @@
           if (change.removed) row.append(removed);
           if (change.added) row.append(added);
           row.append(change.suffix);
+          if (webSearch) {
+            const refs = document.createElement('small');
+            refs.className = 'doc-edit-sources';
+            for (const id of Array.isArray(change.citations) ? change.citations : []) {
+              const source = sources.get(id);
+              if (!source || !/^https?:\/\//i.test(source.url)) continue;
+              const link = document.createElement('a');
+              link.href = source.url;
+              link.textContent = source.title || source.url;
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              refs.append(refs.childElementCount ? ' · ' : 'Fuentes: ', link);
+            }
+            if (!refs.childElementCount) refs.textContent = 'Sin fuente citada.';
+            row.append(refs);
+          }
           changes.append(row);
         }
         review.hidden = false;
-        status.textContent = `${plan.length} ${plan.length === 1 ? 'cambio pendiente' : 'cambios pendientes'}. Todavía no se guardó ninguno.`;
+        status.textContent = `${plan.length} ${plan.length === 1 ? 'cambio pendiente' : 'cambios pendientes'}. Todavía no se guardó ninguno.` + searchNote;
         review.scrollIntoView({block: 'nearest'});
       } catch (error) {
         if (request === controller) status.textContent = error.message;

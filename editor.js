@@ -25,7 +25,7 @@
           <small class="doc-selection-hint">Seleccioná un fragmento y guardalo como contexto antes de escribir tu duda.</small>
           <div id="docContextQuote" class="doc-context-quote" hidden><span id="docContextText"></span><button id="docClearContext" type="button" aria-label="Quitar contexto seleccionado">Quitar</button></div>
           <button id="docAskAI" class="doc-ai-button" type="button">Aclarar en este punto</button>
-          <label class="doc-web-option" title="Solo se envía la pregunta al buscador"><input id="docSearchWeb" type="checkbox"> Buscar en internet y citar</label>
+          <label class="doc-web-option" title="Para aclaraciones y cambios. Al buscador solo se envía lo que escribís en el campo de consulta."><input id="docSearchWeb" type="checkbox"> Buscar en internet y citar <span>(aclaraciones y cambios)</span></label>
         </div>
       </div>
       <details class="doc-edit-tools">
