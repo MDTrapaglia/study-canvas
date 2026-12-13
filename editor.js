@@ -466,6 +466,7 @@
       recordHistory(snapshot);
       activeCard.querySelector('.card-title').textContent = snapshot.title;
       activeCard.querySelector('textarea').value = persisted.innerText.replace(/\u00a0/g, ' ').trimEnd();
+      activeCard.querySelector('.card-preview').textContent = activeCard.querySelector('textarea').value.replace(/\s+/g, ' ').trim().slice(0, 220) || 'Nota vacía · abrila para empezar a escribir';
       activeCard.dataset.richHtml = snapshot.rich_html;
       activeCard.dataset.history = JSON.stringify(activeHistory);
       window.StudyCanvas.save();
@@ -521,11 +522,14 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'open-document';
-    button.textContent = 'Pantalla completa';
+    button.textContent = 'Abrir nota →';
     button.setAttribute('aria-label', 'Abrir material a pantalla completa');
     button.title = 'Abrir en pantalla completa';
     button.addEventListener('click', event => { event.stopPropagation(); openDocument(card); });
     remove.before(button);
+    card.addEventListener('click', event => {
+      if (!event.target.closest('button')) openDocument(card);
+    });
   }
 
   board.querySelectorAll('.card').forEach(enhanceCard);

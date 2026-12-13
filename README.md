@@ -3,7 +3,7 @@
 Workspace privado para estudiar con materiales propios y una conversación con IA siempre accesible, aunque el canvas se desplace.
 
 ## Funcionalidades
-- Canvas de tarjetas libres, movibles por drag y editables en línea; cambios guardados automáticamente en el servidor.
+- Biblioteca de notas en lista ordenada, con título, vista previa y botón para abrir cada documento; el material previo se conserva y sus antiguas coordenadas no afectan la vista. Eliminar una nota requiere confirmación. Los cambios se guardan automáticamente en el servidor.
 - Cada tarjeta abre un editor inmersivo a pantalla completa: título editable, formato, selección resaltable y guardado automático de texto enriquecido.
 - El botón **Deshacer** restaura versiones anteriores del documento incluso después de recargar; conserva hasta 12 pasos por tarjeta con un límite global de almacenamiento.
 - **Aclarar selección** genera una explicación sin escribir una pregunta. Se puede marcar más de un pasaje pulsando **Usar como contexto** después de cada selección; todos se envían en orden a la IA y la explicación se inserta después del último pasaje. Los pasajes guardados se resaltan temporalmente sin modificar el documento y se limpian al aclarar, quitar el contexto o cerrar el editor. **Aclarar con mi pregunta** conserva el flujo con una duda escrita. Las preguntas generales van al chat lateral. Cada aclaración se puede eliminar.
@@ -13,7 +13,7 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 - **Editar documento con IA** propone parches de texto sobre fragmentos exactos. Los cambios se muestran en rojo y verde y solo se guardan al aceptarlos. La misma casilla de búsqueda permite consultar fuentes y mostrar sus enlaces en la revisión; se pueden descartar o revertir con **Deshacer**.
 - Las ecuaciones y símbolos se renderizan con KaTeX local, tanto en el editor como en las respuestas del chat IA (`\\(...\\)`, `\\[...\\]`, `$...$`, `$$...$$`); también normaliza fórmulas Unicode del material guardado. El LaTeX fuente se conserva al guardar. Las respuestas del chat se insertan como texto antes de renderizar, sin interpretar HTML enviado por el modelo.
 - El botón **Usar como contexto** acumula rangos del DOM con resaltado transitorio mediante CSS Highlight API; la selección no se guarda en `rich_html`. La última selección determina dónde se inserta la aclaración, y los rangos se validan antes y después de la consulta.
-- Chat lateral fijo, minimizable y restaurable desde un botón flotante; conserva la conversación en la sesión de página y la preferencia minimizada en el navegador.
+- Chat lateral fijo, minimizable y restaurable desde un botón flotante; en pantallas chicas se inicia minimizado si no hay preferencia previa, para no cubrir la lista. Conserva la conversación en la sesión de página y la preferencia minimizada en el navegador.
 - Zoom automático moderado según `devicePixelRatio` (la API no expone los PPI físicos con fiabilidad); recalcula al cambiar tamaño/orientación.
 - Importa múltiples archivos TXT, Markdown, CSV, JSON, HTML y PDF con texto seleccionable; DOCX queda indicado para pegar su contenido. PDF escaneado requiere OCR externo.
 - La IA usa el contexto de las tarjetas para resumir, explicar, relacionar conceptos y ampliar contenido.
@@ -24,8 +24,8 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 
 ## Implementación
 - `index.html`: shell de la app y panel conversacional persistente.
-- `styles.css`: interfaz responsive oscura; panel de IA fixed y área canvas desplazable.
-- `app.js`: canvas, tarjetas, drag, import/export, persistencia en servidor y límite global del historial sincronizado.
+- `styles.css`: interfaz responsive oscura, lista vertical de notas y panel lateral de IA.
+- `app.js`: lista de notas con vista previa, import/export, persistencia en servidor y límite global del historial sincronizado; mantiene el formato de datos anterior.
 - `editor.js` / `editor.css`: editor a pantalla completa, contexto de selección, historial de versiones y botón deshacer, inserción/borrado de aclaraciones, formato responsive y agrupación de bloques TeX repartidos en varios párrafos.
 - `math-support.js`: normaliza fórmulas simples y restaura TeX antes de persistir.
 - `vendor/katex/`: KaTeX 0.19.1, auto-render, fuentes locales y licencia.
