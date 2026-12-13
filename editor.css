@@ -57,7 +57,10 @@
 .document-editor.dark .document-content h1,.document-editor.dark .document-content h2,.document-editor.dark .document-content h3,.document-editor.dark .document-content h4 {color:#eef5e9}
 .document-editor.dark .document-content blockquote {color:#c6d5c5;border-color:#7a9e78}
 .document-editor.dark .document-content .ai-enrichment {color:#b8d6b4}
-.document-editor.dark .document-content .ai-enrichment .ai-enrichment {color:#b9d5dc}
+.document-editor.dark .document-content .ai-enrichment .ai-enrichment {background:linear-gradient(90deg,#253c3f,transparent 90%);color:#b9d5dc}
+.document-editor.dark .document-content .ai-enrichment .ai-enrichment .ai-enrichment {background:linear-gradient(90deg,#362d42,transparent 90%);color:#d7c5e7}
+.document-editor.dark .document-content .ai-enrichment .ai-enrichment .ai-enrichment .ai-enrichment {background:linear-gradient(90deg,#403427,transparent 90%);color:#e5d2b7}
+.document-editor.dark .document-content .ai-enrichment .ai-enrichment .ai-enrichment .ai-enrichment .ai-enrichment {background:linear-gradient(90deg,#2b3d2e,transparent 90%);color:#c9dfc5}
 .document-editor.dark .document-content :is(td,th) {border-color:#53635b}
 .document-editor.dark .document-content a[href] {color:#95d7e9}
 .document-editor.dark .document-content mark {background:#a17a28;color:#fff6dc}
