@@ -39,3 +39,29 @@
 .document-content :is(td,th) {border:1px solid #d3d9d0;padding:.35em .6em;vertical-align:top;overflow-wrap:anywhere}
 .document-content td p:last-child,.document-content li p:last-child {margin-bottom:0}
 .document-content a[href] {color:#245c69;text-decoration:underline;text-underline-offset:.15em;cursor:pointer}
+
+/* Editor theme is view-only; it never alters stored document HTML. */
+#fullDocumentEditor.dark {background:#151a1a;color:#e6ebe5}
+.document-editor.dark .doc-scroll {background:#151a1a}
+.document-editor.dark .doc-toolbar {background:#1d2423;border-color:#34413d;box-shadow:0 3px 18px #0004}
+.document-editor.dark .doc-back,.document-editor.dark .doc-format-tools button {background:#26312e;border-color:#465650;color:#e3ede4}
+.document-editor.dark .doc-back:hover,.document-editor.dark .doc-format-tools button:hover {background:#35423c}
+.document-editor.dark .doc-title-input {color:#eff4ed;border-color:#465650}
+.document-editor.dark .doc-save-status,.document-editor.dark .doc-selection-hint {color:#adbbb0}
+.document-editor.dark .doc-ai-tools input,.document-editor.dark .doc-edit-form input {background:#202a27;border-color:#50635b;color:#f1f5ee}
+.document-editor.dark .doc-ai-tools input::placeholder,.document-editor.dark .doc-edit-form input::placeholder {color:#abb9af}
+.document-editor.dark .doc-ai-button {background:#4d714e;border-color:#7c9e7a;color:#fff}
+.document-editor.dark .doc-context-quote,.document-editor.dark .doc-edit-review {background:#25352f;border-color:#789879;color:#d9ebdc}
+.document-editor.dark .doc-context-quote button,.document-editor.dark .doc-web-option,.document-editor.dark .doc-edit-tools summary,.document-editor.dark #docEditStatus {color:#c0dfb7}
+.document-editor.dark .document-content {background:#202725;color:#e0e8e0;box-shadow:0 0 28px #0004;caret-color:#e6f0e3}
+.document-editor.dark .document-content h1,.document-editor.dark .document-content h2,.document-editor.dark .document-content h3,.document-editor.dark .document-content h4 {color:#eef5e9}
+.document-editor.dark .document-content blockquote {color:#c6d5c5;border-color:#7a9e78}
+.document-editor.dark .document-content .ai-enrichment {color:#b8d6b4}
+.document-editor.dark .document-content .ai-enrichment .ai-enrichment {color:#b9d5dc}
+.document-editor.dark .document-content :is(td,th) {border-color:#53635b}
+.document-editor.dark .document-content a[href] {color:#95d7e9}
+.document-editor.dark .document-content mark {background:#a17a28;color:#fff6dc}
+.document-editor.dark .doc-edit-target {outline-color:#aad09d}
+.document-editor.dark .doc-edit-review del {background:#693338;color:#fff0f0}
+.document-editor.dark .doc-edit-review ins {background:#285b40;color:#e8f7e9}
+.document-editor.dark ::highlight(study-context) {background-color:#8b681e;color:#fff7d8}

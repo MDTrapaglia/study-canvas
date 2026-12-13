@@ -8,8 +8,9 @@
   shell.innerHTML = `
     <header class="doc-toolbar">
       <div class="doc-toolbar-top">
-        <button class="doc-back" id="docClose" type="button">← Volver al canvas</button>
+        <button class="doc-back" id="docClose" type="button">← Volver a las notas</button>
         <span id="docSaveStatus" class="doc-save-status" role="status" aria-live="polite">Editor listo</span>
+        <button class="doc-back" id="docTheme" type="button" aria-label="Cambiar tema del editor"></button>
       </div>
       <input id="docTitle" class="doc-title-input" aria-label="Título del material" maxlength="300" />
       <div class="doc-tools">
@@ -53,6 +54,19 @@
   document.body.appendChild(shell);
 
   const body = shell.querySelector('#docBody');
+  const themeButton = shell.querySelector('#docTheme');
+  const themeKey = 'study-canvas-editor-theme';
+  function setEditorTheme(dark) {
+    shell.classList.toggle('dark', dark);
+    themeButton.textContent = dark ? '☀ Modo claro' : '☾ Modo oscuro';
+    themeButton.setAttribute('aria-pressed', String(dark));
+  }
+  setEditorTheme((localStorage.getItem(themeKey) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark');
+  themeButton.addEventListener('click', () => {
+    const dark = !shell.classList.contains('dark');
+    setEditorTheme(dark);
+    localStorage.setItem('study-canvas-editor-theme', dark ? 'dark' : 'light');
+  });
   const title = shell.querySelector('#docTitle');
   const status = shell.querySelector('#docSaveStatus');
   const askButton = shell.querySelector('#docAskAI');
@@ -236,6 +250,7 @@
 
   function wrapBareEquations(root) {
     window.StudyCanvasMath.normalize(root);
+    window.StudyCanvasMath.wrapBareLatex(root);
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);

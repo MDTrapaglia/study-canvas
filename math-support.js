@@ -33,6 +33,26 @@
     }
   }
 
+  function wrapBareLatex(root) {
+    // KaTeX auto-render ignores commands without math delimiters.
+    // Wrap recognizable commands, but leave existing math regions untouched.
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    const wrapped = /\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g;
+    const command = /\\(?:(?:mathbb|mathcal|mathfrak|mathbf|mathrm|mathsf|operatorname|text|frac|sqrt)\{[^{}]+\}|(?:to|mapsto|rightarrow|leftarrow|dashrightarrow|cdot|times|leq|geq|neq|infty|alpha|beta|gamma|delta|pi|lambda|sigma|cdots|ldots)\b)(?:[_^](?:\{[^{}]+\}|[A-Za-z0-9*]))?/g;
+    for (const node of nodes) {
+      if (node.parentElement?.closest('.katex,.ai-delete')) continue;
+      const source = node.nodeValue || '';
+      if (!source.includes('\\')) continue;
+      const protectedSpans = [...source.matchAll(wrapped)].map(match => [match.index, match.index + match[0].length]);
+      node.nodeValue = source.replace(command, (formula, offset) => {
+        if (protectedSpans.some(([start, end]) => offset >= start && offset < end)) return formula;
+        return String.raw`\(${formula}\)`;
+      });
+    }
+  }
+
   function restore(root) {
     const toSource = (element, left, right) => {
       const annotation = element.querySelector('annotation[encoding="application/x-tex"]');
@@ -60,5 +80,5 @@
     });
   }
 
-  window.StudyCanvasMath = {normalize, restore, renderChatAnswer};
+  window.StudyCanvasMath = {normalize, wrapBareLatex, restore, renderChatAnswer};
 })();
