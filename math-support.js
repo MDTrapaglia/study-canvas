@@ -44,5 +44,21 @@
     });
   }
 
-  window.StudyCanvasMath = {normalize, restore};
+  function renderChatAnswer(element, text) {
+    // Never treat model output as HTML. KaTeX only processes text nodes.
+    element.textContent = text;
+    if (window.renderMathInElement) window.renderMathInElement(element, {
+      throwOnError: false,
+      strict: 'ignore',
+      trust: false,
+      delimiters: [
+        {left: '$$', right: '$$', display: true},
+        {left: String.raw`\[`, right: String.raw`\]`, display: true},
+        {left: String.raw`\(`, right: String.raw`\)`, display: false},
+        {left: '$', right: '$', display: false}
+      ]
+    });
+  }
+
+  window.StudyCanvasMath = {normalize, restore, renderChatAnswer};
 })();

@@ -24,7 +24,8 @@
           <input id="docQuestion" type="text" maxlength="1000" placeholder="Tu duda sobre el fragmento o qué querés ampliar…" aria-label="Duda o tema para ampliar" />
           <small class="doc-selection-hint">Seleccioná un fragmento y guardalo como contexto antes de escribir tu duda.</small>
           <div id="docContextQuote" class="doc-context-quote" hidden><span id="docContextText"></span><button id="docClearContext" type="button" aria-label="Quitar contexto seleccionado">Quitar</button></div>
-          <button id="docAskAI" class="doc-ai-button" type="button">Aclarar en este punto</button>
+          <button id="docAskAI" class="doc-ai-button" type="button">Aclarar con mi pregunta</button>
+          <button id="docExplainSelection" class="doc-ai-button" type="button">Aclarar selección</button>
           <label class="doc-web-option" title="Para aclaraciones y cambios. Al buscador solo se envía lo que escribís en el campo de consulta."><input id="docSearchWeb" type="checkbox"> Buscar en internet y citar <span>(aclaraciones y cambios)</span></label>
         </div>
       </div>
@@ -55,6 +56,7 @@
   const title = shell.querySelector('#docTitle');
   const status = shell.querySelector('#docSaveStatus');
   const askButton = shell.querySelector('#docAskAI');
+  const explainButton = shell.querySelector('#docExplainSelection');
   const questionInput = shell.querySelector('#docQuestion');
   const searchWeb = shell.querySelector('#docSearchWeb');
   const undoButton = shell.querySelector('#docUndo');
@@ -63,7 +65,8 @@
   let lastSavedSnapshot = null;
   let applyingHistory = false;
   let saveTimer = null;
-  let savedContext = null;
+  let savedContexts = [];
+  let pendingSelection = null;
   const contextQuote = shell.querySelector('#docContextQuote');
   const contextText = shell.querySelector('#docContextText');
   const allowed = new Set(['p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 'mark', 'ul', 'ol', 'li', 'blockquote', 'section', 'div', 'span', 'a']);
@@ -314,8 +317,7 @@
     const previous = activeHistory.pop();
     applyingHistory = true;
     try {
-      savedContext = null;
-      updateContextQuote();
+      clearContexts();
       title.value = previous.title || 'Nota libre';
       body.innerHTML = sanitizeHTML(previous.rich_html) || '<p><br></p>';
       renderMath(body);
@@ -425,10 +427,8 @@
       button.title = button.getAttribute('aria-label');
       button.addEventListener('mousedown', event => event.preventDefault());
       button.addEventListener('click', () => {
-        if (savedContext && section.contains(savedContext.target?.container)) {
-          savedContext = null;
-          updateContextQuote();
-        }
+        savedContexts = savedContexts.filter(item => !section.contains(item.target?.container));
+        updateContextQuote();
         section.remove();
         saveDocument(true);
         status.textContent = 'Aclaración eliminada y guardada.';
@@ -440,9 +440,19 @@
   }
 
   function updateContextQuote() {
-    contextQuote.hidden = !savedContext;
-    contextText.textContent = savedContext ? `Contexto seleccionado: “${savedContext.text.slice(0, 180)}${savedContext.text.length > 180 ? '…' : ''}”` : '';
-    contextQuote.title = savedContext?.text || '';
+    contextQuote.hidden = !savedContexts.length;
+    contextText.textContent = savedContexts.map((item, index) => `${index + 1}. “${item.text.slice(0, 110)}${item.text.length > 110 ? '…' : ''}”`).join(' · ');
+    contextQuote.title = savedContexts.map(item => item.text).join('\n\n');
+    if (CSS.highlights && window.Highlight) {
+      CSS.highlights.delete('study-context');
+      if (savedContexts.length) CSS.highlights.set('study-context', new Highlight(...savedContexts.map(item => item.range)));
+    }
+  }
+
+  function clearContexts() {
+    savedContexts = [];
+    pendingSelection = null;
+    updateContextQuote();
   }
 
   function saveDocument(immediate = false) {
@@ -471,15 +481,13 @@
   }
 
   const documentEdits = window.setupStudyCanvasEdits({shell, body, snapshot: snapshotDocument,
-    save: () => saveDocument(true), afterApply: () => { savedContext = null; updateContextQuote(); }});
+    save: () => saveDocument(true), afterApply: clearContexts});
 
   function openDocument(card) {
     documentEdits.reset();
     if (activeCard && activeCard !== card) saveDocument(true);
     activeCard = card;
-    savedContext = null;
-
-    updateContextQuote();
+    clearContexts();
     title.value = card.querySelector('.card-title').textContent;
     const stored = card.dataset.richHtml || '';
     body.innerHTML = sanitizeHTML(stored) || textAsHTML(card.querySelector('textarea').value);
@@ -496,6 +504,7 @@
 
   function closeDocument() {
     documentEdits.reset();
+    clearContexts();
     saveDocument(true);
     activeCard = null;
     activeHistory = [];
@@ -594,28 +603,27 @@
   shell.querySelector('#docItalic').addEventListener('mousedown', event => event.preventDefault());
   shell.querySelector('#docHighlight').addEventListener('mousedown', event => event.preventDefault());
   contextButton.addEventListener('mousedown', event => event.preventDefault());
-  function rememberSelection() {
-    const snapshot = getSelectionSnapshot();
-    if (!snapshot) return;
-    savedContext = snapshot;
-    updateContextQuote();
+  explainButton.addEventListener('mousedown', event => event.preventDefault());
+  for (const button of [contextButton, askButton, explainButton]) {
+    button.addEventListener('pointerdown', () => { pendingSelection = getSelectionSnapshot(); }, {capture: true});
   }
-  shell.querySelector('.doc-tools').addEventListener('pointerdown', rememberSelection, {capture: true});
-  body.addEventListener('focusout', rememberSelection);
   contextButton.addEventListener('click', () => {
-    rememberSelection();
-    if (!savedContext) {
+    const snapshot = getSelectionSnapshot() || pendingSelection;
+    pendingSelection = null;
+    if (!snapshot) {
       status.textContent = 'Seleccioná primero el fragmento que querés usar como contexto.';
       return;
     }
+    if (!savedContexts.some(item => item.range.compareBoundaryPoints(Range.START_TO_START, snapshot.range) === 0 &&
+        item.range.compareBoundaryPoints(Range.END_TO_END, snapshot.range) === 0)) savedContexts.push(snapshot);
     updateContextQuote();
-    status.textContent = 'Fragmento guardado como contexto. Ahora podés escribir tu duda y pedir una aclaración en ese punto.';
+    window.getSelection()?.removeAllRanges();
+    status.textContent = `${savedContexts.length} fragmento(s) guardado(s). Seleccioná otro pasaje o pedí la aclaración.`;
   });
   clearContextButton.addEventListener('click', () => {
-    savedContext = null;
+    clearContexts();
     if (getSelectionSnapshot()) window.getSelection().removeAllRanges();
-    updateContextQuote();
-    status.textContent = 'Contexto seleccionado quitado.';
+    status.textContent = 'Contextos seleccionados quitados.';
   });
 
   askButton.addEventListener('mousedown', event => event.preventDefault());
@@ -640,39 +648,45 @@
     }
   });
 
-  askButton.addEventListener('click', async () => {
+  async function requestClarification(direct = false) {
     if (!activeCard) return;
     const material = documentSource().innerText.trim();
     if (!material) { status.textContent = 'Escribí o cargá algo de material primero.'; return; }
-    const requestContext = getSelectionSnapshot() || savedContext;
+    const current = getSelectionSnapshot() || pendingSelection;
+    pendingSelection = null;
+    const contexts = [...savedContexts];
+    if (current && !contexts.some(item => item.range.compareBoundaryPoints(Range.START_TO_START, current.range) === 0 &&
+        item.range.compareBoundaryPoints(Range.END_TO_END, current.range) === 0)) contexts.push(current);
+    const requestContext = contexts.at(-1);
     if (!requestContext) {
       status.textContent = 'Seleccioná el fragmento que querés aclarar. Para preguntas generales, usá el chat lateral.';
       return;
     }
     const {text: selected, range, target} = requestContext;
-    const question = questionInput.value.trim();
-    const searchQuery = searchWeb.checked ? question.slice(0, 400) : '';
-    if (searchWeb.checked && !searchQuery) {
+    const question = direct ? '' : questionInput.value.trim();
+    const searchQuery = searchWeb.checked && (!direct || questionInput.value.trim()) ? questionInput.value.trim().slice(0, 400) : '';
+    if (!direct && searchWeb.checked && !searchQuery) {
       status.textContent = 'Escribí la pregunta que querés buscar en internet.';
       questionInput.focus();
       return;
     }
     const requestCard = activeCard;
-    const targetIsLive = () => activeCard === requestCard && body.contains(target.container) &&
-      target.block.parentNode === target.container && body.contains(range.commonAncestorContainer) &&
-      range.toString().trim() === selected;
+    const targetIsLive = () => activeCard === requestCard && contexts.every(item =>
+      body.contains(item.target.container) && item.target.block.parentNode === item.target.container &&
+      body.contains(item.range.commonAncestorContainer) && item.range.toString().trim() === item.text);
     if (!targetIsLive()) {
-      savedContext = null;
-      updateContextQuote();
+      clearContexts();
       status.textContent = 'El fragmento cambió; seleccionalo de nuevo.';
       return;
     }
     const config = window.StudyCanvas.getConfig();
-    const selectedText = selected ? `\n\nFRAGMENTO QUE EL ESTUDIANTE SEÑALÓ COMO SU DUDA PRINCIPAL:\n<fragmento_seleccionado>\n${selected}\n</fragmento_seleccionado>` : '';
-    const focusedContext = selected ? `${material}\n\nFRAGMENTO ELEGIDO PARA ACLARAR:\n${selected}` : material;
+    const selections = contexts.map((item, index) => `${index + 1}. ${item.text}`).join('\n\n');
+    const selectedText = `\n\nFRAGMENTOS QUE EL ESTUDIANTE QUIERE ENTENDER (en orden):\n<fragmentos_seleccionados>\n${selections}\n</fragmentos_seleccionados>`;
+    const focusedContext = `${material}\n\nFRAGMENTOS ELEGIDOS PARA ACLARAR:\n${selections}`;
     const userFocus = question ? `\n\nDuda concreta del estudiante: ${question}` : '';
-    const prompt = String.raw`Sos una compañera de estudio. En español, aclará con precisión el pasaje seleccionado. Respondé en uno o dos párrafos sin título y sin repetir el material. Usá LaTeX delimitado: \( ... \) en línea y \[ ... \] para ecuaciones centradas. No inventes citas.` + userFocus + selectedText;
+    const prompt = String.raw`Sos una compañera de estudio. En español, aclará con precisión TODOS los fragmentos seleccionados y sus relaciones. Respondé en uno o dos párrafos sin título y sin repetir el material. Usá LaTeX delimitado: \( ... \) en línea y \[ ... \] para ecuaciones centradas. No inventes citas.` + userFocus + selectedText;
     askButton.disabled = true;
+    explainButton.disabled = true;
     closeButton.disabled = true;
     status.textContent = searchQuery ? 'Buscando fuentes y preparando la aclaración…'
       : 'La aclaración se insertará justo después del pasaje seleccionado…';
@@ -694,17 +708,19 @@
       target.block.after(clarification);
       questionInput.value = '';
       saveDocument(true);
-      savedContext = null;
+      clearContexts();
       if (getSelectionSnapshot()?.text === selected) window.getSelection().removeAllRanges();
-      updateContextQuote();
-      status.textContent = 'Aclaración insertada después del pasaje señalado.';
+      status.textContent = 'Aclaración insertada después del último pasaje señalado.';
     } catch (error) {
       status.textContent = `No se pudo completar la edición: ${error.message}`;
     } finally {
       askButton.disabled = false;
+      explainButton.disabled = false;
       closeButton.disabled = false;
     }
-  });
+  }
+  askButton.addEventListener('click', () => requestClarification());
+  explainButton.addEventListener('click', () => requestClarification(true));
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !shell.hidden && !closeButton.disabled) closeDocument();
