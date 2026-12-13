@@ -575,6 +575,54 @@
   }
 
   body.addEventListener('input', () => saveDocument());
+  function joinSplitMath(root) {
+    // Rich clipboard HTML often splits a single TeX expression across formatting spans.
+    for (const block of root.querySelectorAll('p,li,h1,h2,h3,h4,blockquote')) {
+      if (block.closest('.katex,.ai-controls')) continue;
+      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+      const pieces = [];
+      let text = '';
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (node.parentElement.closest('.katex,.ai-controls')) continue;
+        pieces.push({node, start: text.length, end: text.length + node.length});
+        text += node.data;
+      }
+      const matches = [...text.matchAll(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g)];
+      for (const match of matches.reverse()) {
+        const start = pieces.find(piece => piece.end > match.index);
+        const end = pieces.find(piece => piece.end >= match.index + match[0].length);
+        if (!start || !end || start === end) continue;
+        const range = document.createRange();
+        range.setStart(start.node, match.index - start.start);
+        range.setEnd(end.node, match.index + match[0].length - end.start);
+        range.deleteContents();
+        range.insertNode(document.createTextNode(match[0]));
+      }
+    }
+  }
+  function renderPastedMath() {
+    // Keep the typing position across KaTeX's replacement of text nodes.
+    const selection = window.getSelection();
+    const marker = document.createElement('span');
+    marker.setAttribute('data-paste-caret', '');
+    if (selection?.rangeCount && body.contains(selection.anchorNode)) {
+      selection.getRangeAt(0).cloneRange().insertNode(marker);
+    }
+    try {
+      joinSplitMath(body);
+      renderMath(body);
+    } finally {
+      if (marker.isConnected) {
+        const caret = document.createRange();
+        caret.setStartAfter(marker);
+        caret.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(caret);
+        marker.remove();
+      }
+    }
+  }
   body.addEventListener('paste', event => {
     const clipboard = event.clipboardData;
     if (!activeCard || !clipboard) return;
@@ -587,7 +635,10 @@
     if (!html) return;
     if (saveTimer) saveDocument(true);
     // Use the browser editing operation so block insertion splits paragraphs correctly.
-    if (document.execCommand('insertHTML', false, html)) saveDocument(true);
+    if (document.execCommand('insertHTML', false, html)) {
+      renderPastedMath();
+      saveDocument(true);
+    }
     else status.textContent = 'No se pudo pegar en este punto. Probá dentro de un párrafo editable.';
   });
   body.addEventListener('click', event => {
