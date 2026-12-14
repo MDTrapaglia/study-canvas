@@ -9,6 +9,7 @@
     <header class="doc-toolbar">
       <div class="doc-toolbar-top">
         <button class="doc-back" id="docClose" type="button">← Volver a las notas</button>
+        <a id="docPdfSource" class="doc-pdf-source" href="#" target="_blank" rel="noopener noreferrer" hidden>Ver PDF original ↗</a>
         <span id="docSaveStatus" class="doc-save-status" role="status" aria-live="polite">Editor listo</span>
         <button class="doc-back" id="docTheme" type="button" aria-label="Cambiar tema del editor"></button>
       </div>
@@ -505,6 +506,10 @@
     activeCard = card;
     clearContexts();
     title.value = card.querySelector('.card-title').textContent;
+    const pdfLink = shell.querySelector('#docPdfSource');
+    const pdfURL = card.dataset.source || '';
+    pdfLink.hidden = !/^https:\/\/[^\s]+\.pdf(?:[?#][^\s]*)?$/i.test(pdfURL);
+    if (!pdfLink.hidden) pdfLink.href = pdfURL;
     const stored = card.dataset.richHtml || '';
     body.innerHTML = sanitizeHTML(stored) || textAsHTML(card.querySelector('textarea').value);
     renderMath(body);

@@ -40,6 +40,12 @@
 .document-content td p:last-child,.document-content li p:last-child {margin-bottom:0}
 .document-content a[href] {color:#245c69;text-decoration:underline;text-underline-offset:.15em;cursor:pointer}
 
+/* Keep the source PDF available for checking OCR-transcribed equations. */
+.doc-pdf-source {color:#245c69;font-size:12px;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+.doc-pdf-source[hidden] {display:none}
+.document-editor.dark .doc-pdf-source {color:#95d7e9}
+@media(max-width:650px) {.doc-toolbar-top {flex-wrap:wrap}.doc-pdf-source {order:3;width:100%}}
+
 /* Editor theme is view-only; it never alters stored document HTML. */
 #fullDocumentEditor.dark {background:#151a1a;color:#e6ebe5}
 .document-editor.dark .doc-scroll {background:#151a1a}
