@@ -6,6 +6,7 @@ import json, os, sys, tempfile, urllib.error
 from html import escape
 from html.parser import HTMLParser
 import re
+from pdf_import import extract_pdf, fetch_pdf, MAX_PDF_BYTES
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / 'data'
@@ -156,7 +157,7 @@ class RichTextSanitizer(HTMLParser):
 
 def sanitize_rich_html(value):
     parser = RichTextSanitizer()
-    parser.feed(str(value)[:150000])
+    parser.feed(str(value)[:750000])
     parser.close()
     return parser.finish()
 
@@ -364,8 +365,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(404)
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            if length > 1_500_000:
-                return self.respond(413, {'error': 'El canvas excede el límite de 1.5 MB.'})
+            if length > 5_000_000:
+                return self.respond(413, {'error': 'El conjunto de notas excede el límite de 5 MB.'})
             incoming = json.loads(self.rfile.read(length))
             cards = incoming.get('cards') if isinstance(incoming, dict) else None
             if not isinstance(cards, list) or len(cards) > 300:
@@ -376,12 +377,12 @@ class Handler(SimpleHTTPRequestHandler):
                     continue
                 clean.append({
                     'title': str(card.get('title', 'Nota'))[:300],
-                    'text': str(card.get('text', ''))[:100000],
+                    'text': str(card.get('text', ''))[:500000],
                     'source': str(card.get('source', ''))[:2000],
                     'rich_html': sanitize_rich_html(card.get('rich_html', '')),
                     'history': sanitize_history(card.get('history', [])),
-                    'x': max(0, min(float(card.get('x', 35)), 100000)),
-                    'y': max(0, min(float(card.get('y', 30)), 100000)),
+                    'x': max(0, min(float(card.get('x') if card.get('x') is not None else 35), 100000)),
+                    'y': max(0, min(float(card.get('y') if card.get('y') is not None else 30), 100000)),
                 })
             trim_canvas_history(clean)
             state = {'version': 1, 'updated_at': now_iso(), 'cards': clean}
@@ -394,6 +395,21 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == '/api/import-pdf':
+            try:
+                n = int(self.headers.get('Content-Length', '0'))
+                if n < 1 or n > MAX_PDF_BYTES:
+                    return self.respond(413, {'error': 'El PDF debe pesar menos de 8 MB.'})
+                body = self.rfile.read(n)
+                if self.headers.get('Content-Type', '').split(';')[0] == 'application/pdf':
+                    data = body
+                else:
+                    url = json.loads(body).get('url', '')
+                    data = fetch_pdf(url)
+                text = extract_pdf(data)
+                return self.respond(200, {'text': text})
+            except (ValueError, TypeError, AttributeError) as exc:
+                return self.respond(400, {'error': str(exc)[:220]})
         if path not in ('/api/chat', '/api/document-edits'):
             return self.send_error(404)
         try:

@@ -17,7 +17,7 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 - El botón **Usar como contexto** acumula rangos del DOM con resaltado transitorio mediante CSS Highlight API; la selección no se guarda en `rich_html`. La última selección determina dónde se inserta la aclaración, y los rangos se validan antes y después de la consulta.
 - Chat lateral fijo, minimizable y restaurable desde un botón flotante; en pantallas chicas se inicia minimizado si no hay preferencia previa, para no cubrir la lista. Conserva la conversación en la sesión de página y la preferencia minimizada en el navegador.
 - Zoom automático moderado según `devicePixelRatio` (la API no expone los PPI físicos con fiabilidad); recalcula al cambiar tamaño/orientación.
-- Importa múltiples archivos TXT, Markdown, CSV, JSON, HTML y PDF con texto seleccionable; DOCX queda indicado para pegar su contenido. PDF escaneado requiere OCR externo.
+- Importa múltiples archivos TXT, Markdown, CSV, JSON y HTML. Para PDF, permite subir un archivo local o usar **PDF desde URL** (HTTPS público): el servidor descarga hasta 8 MB y extrae texto seleccionable con `pdftotext`, creando una nota editable con título y fuente. Hasta 500.000 caracteres de texto por nota y 5 MB para el conjunto guardado; no almacena el PDF original ni conserva su diseño, imágenes o fórmulas vectoriales. La IA recibe como máximo 100.000 caracteres de contexto por consulta, aunque la nota completa sigue siendo editable. PDF escaneado requiere OCR externo. DOCX queda indicado para pegar su contenido.
 - La IA usa el contexto de las tarjetas para resumir, explicar, relacionar conceptos y ampliar contenido.
 - Exportación de tarjetas a Markdown.
 - IA OpenAI Codex Responses API con la sesión OAuth almacenada en Hermes (`~/.hermes/auth.json`); el backend resuelve/renueva credenciales y nunca las entrega al navegador. Usa el modelo `gpt-6-luna` configurado en esta instalación.
@@ -31,7 +31,8 @@ Workspace privado para estudiar con materiales propios y una conversación con I
 - `editor.js` / `editor.css`: editor a pantalla completa, contexto de selección, historial de versiones y botón deshacer, inserción/borrado de aclaraciones, formato responsive y agrupación de bloques TeX repartidos en varios párrafos.
 - `math-support.js`: normaliza fórmulas simples y restaura TeX antes de persistir.
 - `vendor/katex/`: KaTeX 0.19.1, auto-render, fuentes locales y licencia.
-- `server.py`: servidor loopback, persistencia atómica, saneamiento de HTML e historial sincronizado y proxy privado Codex.
+- `server.py`: servidor loopback, persistencia atómica, saneamiento de HTML e historial sincronizado, ruta `/api/import-pdf` y proxy privado Codex.
+- `pdf_import.py`: validación de URL pública HTTPS, descarga acotada sin redirecciones y extracción de texto por `pdftotext`; archivos locales comparten el mismo extractor.
 - `data/canvas.json`: contenido privado persistente, incluido el historial de deshacer (directorio 0700 y archivo 0600), ignorado por Git.
 - `tests/test_rich_html.py`: pruebas de saneamiento HTML, historial persistido, límites y presupuesto.
 
