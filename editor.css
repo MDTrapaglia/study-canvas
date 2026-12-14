@@ -40,6 +40,14 @@
 .document-content td p:last-child,.document-content li p:last-child {margin-bottom:0}
 .document-content a[href] {color:#245c69;text-decoration:underline;text-underline-offset:.15em;cursor:pointer}
 
+/* Headings are semantic blocks, not just enlarged bold text. */
+.document-content h1 {font-size:2em;margin:1.8em 0 .7em;letter-spacing:-.025em}
+.document-content h5,.document-content h6 {font-family:'Manrope',sans-serif;color:#253125;margin:1.3em 0 .5em;line-height:1.35}
+.document-content h5 {font-size:1.08em}.document-content h6 {font-size:1em}
+.document-editor.dark .document-content h5,.document-editor.dark .document-content h6 {color:#eef5e9}
+.doc-format-tools button:is(#docHeading1,#docHeading2,#docHeading3,#docParagraph) {min-width:34px;padding-inline:8px}
+@media(max-width:900px) {.doc-format-tools {flex-wrap:wrap}}
+
 /* Keep the source PDF available for checking OCR-transcribed equations. */
 .doc-pdf-source {color:#245c69;font-size:12px;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 .doc-pdf-source[hidden] {display:none}

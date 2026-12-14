@@ -16,6 +16,10 @@
       <input id="docTitle" class="doc-title-input" aria-label="Título del material" maxlength="300" />
       <div class="doc-tools">
         <div class="doc-format-tools" aria-label="Formato de texto">
+          <button type="button" id="docHeading1" title="Título" aria-label="Título">T1</button>
+          <button type="button" id="docHeading2" title="Subtítulo" aria-label="Subtítulo">T2</button>
+          <button type="button" id="docHeading3" title="Subsección" aria-label="Subsección">T3</button>
+          <button type="button" id="docParagraph" title="Párrafo normal" aria-label="Párrafo normal">¶</button>
           <button type="button" id="docBold" title="Negrita" aria-label="Negrita"><strong>B</strong></button>
           <button type="button" id="docItalic" title="Cursiva" aria-label="Cursiva"><em>I</em></button>
           <button type="button" id="docUndo" title="Deshacer el último cambio" aria-label="Deshacer último cambio" disabled>↶ Deshacer</button>
@@ -94,9 +98,18 @@
   }
 
   function textAsHTML(value) {
-    const text = String(value || '').replace(/\r\n?/g, '\n');
+    const text = String(value || '').replace(/\r\n?/g, '\n').replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(?<!\$)\$(?!\$)[\s\S]*?(?<!\$)\$(?!\$)/g,
+      math => math.replace(/\s*\n\s*/g, ' '));
     if (!text) return '<p><br></p>';
-    return text.split(/\n{2,}/).map(block => `<p>${escapeHTML(block).replace(/\n/g, '<br>')}</p>`).join('');
+    // Explicit Markdown or LaTeX section markers become editable headings.
+    return text.split(/\n{2,}/).map(block => {
+      const trimmed = block.trim();
+      const md = trimmed.match(/^(#{1,6})\s+([^\n]+?)(?:\s+\{#[\w:.-]+\})?$/);
+      const tex = trimmed.match(/^\\(section|subsection|subsubsection)\*?\{([^{}]+)\}$/);
+      const level = md ? md[1].length : tex ? ({section:1,subsection:2,subsubsection:3})[tex[1]] : 0;
+      if (level) return `<h${level}>${escapeHTML(md ? md[2] : tex[2])}</h${level}>`;
+      return `<p>${escapeHTML(block).replace(/\n/g, '<br>')}</p>`;
+    }).join('');
   }
 
   function sourceURL(value) {
@@ -702,6 +715,19 @@
   });
 
   askButton.addEventListener('mousedown', event => event.preventDefault());
+  for (const [id, tag] of [['docHeading1','h1'],['docHeading2','h2'],['docHeading3','h3'],['docParagraph','p']]) {
+    const button = shell.querySelector(`#${id}`);
+    button.addEventListener('mousedown', event => event.preventDefault());
+    button.addEventListener('click', () => {
+      const selection = window.getSelection();
+      if (!selection || !body.contains(selection.anchorNode)) {
+        status.textContent = 'Ubicá el cursor dentro del documento para aplicar el formato.';
+        return;
+      }
+      document.execCommand('formatBlock', false, tag);
+      saveDocument(true);
+    });
+  }
   shell.querySelector('#docBold').addEventListener('click', () => { document.execCommand('bold'); saveDocument(); });
   shell.querySelector('#docItalic').addEventListener('click', () => { document.execCommand('italic'); saveDocument(); });
   shell.querySelector('#docHighlight').addEventListener('click', () => {
